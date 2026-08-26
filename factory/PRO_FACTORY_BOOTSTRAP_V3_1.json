@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "factory_id": "WEB_BRIDGE_BOOTSTRAP_PRO_FACTORY_V3_1_20260827",
+  "status": "READY_FOR_SINGLE_REQUEST_PRO_FACTORY",
+  "remote_repository": "KenVo07/web-bridge-bootstrap",
+  "factory_branch": "factory/pro-v3-1-20260827",
+  "input_package": "WEB_BRIDGE_BOOTSTRAP_PRO_FACTORY_INPUT_V3_1_20260827_AEST.zip",
+  "input_sha256": "f452224ac0149fe747089e4f3f595a95b2fe73d30dcf945ad9c93e2ba74ab156",
+  "durability_gate": "PRE_PRO_VERIFIED",
+  "pro_execution_rule": "verify this remote bootstrap, then continue the entire factory mission in the same Pro request; do not stop after the gate",
+  "checkpoint_rule": "after every major phase, commit and push cumulative source to this same branch and continue without returning to the operator",
+  "main_mutation_allowed": false
+}

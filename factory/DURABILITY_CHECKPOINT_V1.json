@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "canary": "WB-DURABILITY-CANARY-V1-20260827",
+  "branch": "factory/durability-canary-v1",
+  "purpose": "Prove isolated factory-branch persistence before expensive Pro factory work.",
+  "status": "CHECKPOINT_WRITTEN"
+}

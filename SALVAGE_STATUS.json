@@ -1,0 +1,15 @@
+{
+  "mission": "V2_TRANSCRIPT_SOURCE_SALVAGE_EXACT_TRANSCRIPT_ONLY",
+  "status": "DURABILITY_GATE_PENDING_REMOTE_READBACK",
+  "transcript_raw_tool_payloads_accessible": true,
+  "source_producing_calls_discovered": null,
+  "known_truncated_source_call_payloads": 0,
+  "known_unavailable_source_call_payloads": 0,
+  "note": "Exact source-producing call count remains pending chronological ledger enumeration. Ellipsized tool outputs are excluded from source authority.",
+  "source_replay_started": false,
+  "remote": "https://github.com/KenVo07/web-bridge-bootstrap",
+  "target_branch": "salvage/v2-transcript-20260827",
+  "base_remote_commit": "128b89514f088abbf9029b1d7cfc66b99fb084d5",
+  "base_remote_tree": "3435522d3e3bcc0303d481b6556cb02f1b77442f",
+  "main_must_not_be_modified": true
+}

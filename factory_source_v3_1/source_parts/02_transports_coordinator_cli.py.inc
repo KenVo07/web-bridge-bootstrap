@@ -1,0 +1,535 @@
+
+class Transport(Protocol):
+    def poll_commands(self, limit: int = 100) -> list[str]: ...
+    def deliver(self, message_id: str, framed_result: str) -> None: ...
+    def poll_ack_tokens(self) -> list[str]: ...
+
+
+class SpoolTransport:
+    """Deterministic filesystem transport used for production fallback and tests.
+
+    Producers atomically place one UTF-8 command frame per file in ``inbox``.
+    Results are atomically written to ``outbox/<message_id>.txt``. Acknowledgers
+    place the exact ack token as a filename in ``acks``. Consumed command and
+    ack files are renamed into durable processed directories, so a daemon crash
+    cannot silently lose an input.
+    """
+
+    def __init__(self, root: Path):
+        self.root = root
+        self.inbox = root / "inbox"
+        self.outbox = root / "outbox"
+        self.acks = root / "acks"
+        self.processed = root / "processed"
+        self.acked = root / "acked"
+        for path in (self.inbox, self.outbox, self.acks, self.processed, self.acked):
+            path.mkdir(parents=True, exist_ok=True)
+
+    def poll_commands(self, limit: int = 100) -> list[str]:
+        commands: list[str] = []
+        for path in sorted(self.inbox.glob("*.txt"))[:limit]:
+            if path.is_symlink():
+                raise SecurityError(f"spool symlink forbidden: {path}")
+            data = path.read_text(encoding="utf-8")
+            digest = sha256_bytes(data.encode("utf-8"))
+            target = self.processed / f"{path.stem}.{digest[:16]}.txt"
+            try:
+                os.replace(path, target)
+            except FileNotFoundError:
+                continue
+            commands.append(data)
+        return commands
+
+    def deliver(self, message_id: str, framed_result: str) -> None:
+        require_id(message_id, "message_id")
+        target = self.outbox / f"{message_id}.txt"
+        data = framed_result.encode("utf-8")
+        if target.exists():
+            if target.read_bytes() != data:
+                raise StateError(f"conflicting spool delivery: {message_id}")
+            return
+        atomic_write(target, data)
+
+    def poll_ack_tokens(self) -> list[str]:
+        tokens: list[str] = []
+        for path in sorted(self.acks.iterdir()):
+            if not path.is_file() or path.is_symlink():
+                continue
+            token = path.name
+            require_id(token, "ack_token")
+            target = self.acked / token
+            try:
+                os.replace(path, target)
+            except FileNotFoundError:
+                continue
+            tokens.append(token)
+        return tokens
+
+
+class PlaywrightChatGPTTransport:
+    """Optional live transport with explicit, machine-local selector authority.
+
+    Core correctness never depends on this class. It can probe and deliver on a
+    target machine with a logged-in persistent browser profile. Provider receipt
+    is recorded as an observation only; it does not become ACKED until the exact
+    bridge ack token is observed through an independently configured ack probe.
+    """
+
+    def __init__(self, profile: Mapping[str, Any], *, dry_run: bool = True):
+        self.profile = dict(profile)
+        self.dry_run = dry_run
+        required = {"user_data_dir", "conversation_url", "composer_selector", "send_selector"}
+        missing = required - set(self.profile)
+        if missing:
+            raise ContractError(f"selector profile missing: {sorted(missing)}")
+
+    def probe(self) -> dict[str, Any]:
+        try:
+            import playwright.sync_api  # type: ignore
+        except Exception as exc:
+            return {"status": "YELLOW", "reason": f"Playwright unavailable: {exc}", "dry_run": self.dry_run}
+        return {"status": "YELLOW" if self.dry_run else "GREEN", "reason": "live selector probe required", "dry_run": self.dry_run}
+
+    def deliver(self, message_id: str, framed_result: str) -> None:
+        if self.dry_run:
+            raise StateError("Playwright transport is dry-run; no message sent")
+        from playwright.sync_api import sync_playwright  # type: ignore
+        user_data = Path(os.path.expanduser(str(self.profile["user_data_dir"]))).resolve()
+        user_data.mkdir(parents=True, exist_ok=True)
+        with sync_playwright() as p:
+            context = p.chromium.launch_persistent_context(str(user_data), headless=bool(self.profile.get("headless", False)))
+            try:
+                page = context.pages[0] if context.pages else context.new_page()
+                page.goto(str(self.profile["conversation_url"]), wait_until="domcontentloaded")
+                composer = page.locator(str(self.profile["composer_selector"])).first
+                composer.wait_for(state="visible", timeout=int(self.profile.get("selector_timeout_ms", 30000)))
+                composer.fill(framed_result)
+                page.locator(str(self.profile["send_selector"])).first.click()
+                page.wait_for_timeout(int(self.profile.get("post_send_wait_ms", 1500)))
+            finally:
+                context.close()
+
+    def poll_commands(self, limit: int = 100) -> list[str]:
+        raise StateError("live inbound browser polling is an empirical seam; use the bounded canary adapter")
+
+    def poll_ack_tokens(self) -> list[str]:
+        return []
+
+
+class Doctor:
+    def __init__(self, config: BridgeConfig):
+        self.config = config
+
+    @staticmethod
+    def _probe_command(argv: Sequence[str], timeout: int = 10) -> dict[str, Any]:
+        try:
+            proc = subprocess.run(
+                list(argv), text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=timeout, shell=False, env=sanitized_environment(("PATH", "HOME", "LANG")),
+            )
+            return {"status": "GREEN" if proc.returncode == 0 else "YELLOW", "exit_code": proc.returncode, "output": proc.stdout[:1000]}
+        except FileNotFoundError:
+            return {"status": "YELLOW", "reason": "not installed"}
+        except Exception as exc:
+            return {"status": "YELLOW", "reason": str(exc)}
+
+    def run(self, project_root: Path | None = None) -> dict[str, Any]:
+        checks: dict[str, Any] = {}
+        checks["python"] = {
+            "status": "GREEN" if sys.version_info >= (3, 11) else "RED",
+            "version": sys.version.split()[0],
+            "required": ">=3.11 (3.12 target)",
+        }
+        try:
+            self.config.state_dir.mkdir(parents=True, exist_ok=True)
+            probe = self.config.state_dir / ".doctor-write"
+            atomic_write(probe, b"ok")
+            probe.unlink()
+            checks["state_dir"] = {"status": "GREEN", "path": str(self.config.state_dir)}
+        except Exception as exc:
+            checks["state_dir"] = {"status": "RED", "reason": str(exc)}
+        try:
+            conn = sqlite3.connect(":memory:")
+            sqlite_version = conn.execute("select sqlite_version()").fetchone()[0]
+            conn.close()
+            checks["sqlite"] = {"status": "GREEN", "version": sqlite_version}
+        except Exception as exc:
+            checks["sqlite"] = {"status": "RED", "reason": str(exc)}
+        checks["git"] = self._probe_command(["git", "--version"])
+        if project_root is not None:
+            try:
+                root = authorize_project_root(project_root, self.config.allowed_project_roots)
+                checks["project"] = {"status": "GREEN", **GitAdapter(root, self.config.environment_allowlist).status()}
+            except Exception as exc:
+                checks["project"] = {"status": "RED", "reason": str(exc)}
+        for name, adapter in self.config.agent_adapters.items():
+            if not isinstance(adapter, dict) or not isinstance(adapter.get("probe"), list):
+                checks[f"agent:{name}"] = {"status": "YELLOW", "reason": "probe argv not configured"}
+            else:
+                checks[f"agent:{name}"] = self._probe_command([str(x) for x in adapter["probe"]])
+        web_transport = str(self.config.web.get("transport", "spool"))
+        if web_transport == "playwright":
+            try:
+                checks["web"] = PlaywrightChatGPTTransport(self.config.web, dry_run=bool(self.config.web.get("dry_run", True))).probe()
+            except Exception as exc:
+                checks["web"] = {"status": "YELLOW", "reason": str(exc)}
+        else:
+            checks["web"] = {"status": "GREEN", "transport": "spool"}
+        overall = "RED" if any(v.get("status") == "RED" for v in checks.values()) else (
+            "YELLOW" if any(v.get("status") == "YELLOW" for v in checks.values()) else "GREEN"
+        )
+        return {"schema": "web-bridge-doctor/v1", "overall": overall, "checks": checks, "generated_at": utcnow()}
+
+
+class Coordinator:
+    def __init__(self, config: BridgeConfig, store: Store | None = None, artifacts: ArtifactStore | None = None):
+        self.config = config
+        self.config.state_dir.mkdir(parents=True, exist_ok=True)
+        self.store = store or Store(config.database_path)
+        self.artifacts = artifacts or ArtifactStore(config.artifact_dir)
+        self.effects_dir = self.config.state_dir / "effects"
+        self.effects_dir.mkdir(parents=True, exist_ok=True)
+
+    def close(self) -> None:
+        self.store.close()
+
+    def register_project(self, project_id: str, root: Path, checkpoint_branch: str) -> None:
+        root = authorize_project_root(root, self.config.allowed_project_roots)
+        if checkpoint_branch in self.config.protected_branches:
+            raise SecurityError("checkpoint branch may not be protected")
+        self.store.register_project(project_id, root, checkpoint_branch, self.config.protected_branches)
+
+    def _assert_preconditions(self, command: CommandEnvelope, project: sqlite3.Row) -> None:
+        pre = command.preconditions
+        reject_unknown(pre, {"expected_head", "expected_tree", "require_clean", "expected_branch"}, "precondition")
+        if not pre:
+            return
+        git = GitAdapter(Path(project["root"]), self.config.environment_allowlist)
+        status = git.status()
+        if "expected_head" in pre and pre["expected_head"] != status["head"]:
+            raise StateError(f"HEAD precondition failed: expected={pre['expected_head']} actual={status['head']}")
+        if "expected_tree" in pre and pre["expected_tree"] != status["tree"]:
+            raise StateError(f"tree precondition failed: expected={pre['expected_tree']} actual={status['tree']}")
+        if "expected_branch" in pre and pre["expected_branch"] != status["branch"]:
+            raise StateError(f"branch precondition failed: expected={pre['expected_branch']} actual={status['branch']}")
+        if pre.get("require_clean") and not status["clean"]:
+            raise StateError("clean worktree precondition failed")
+
+    def dispatch_text(self, text: str) -> dict[str, Any]:
+        command = CommandEnvelope.parse_frame(text)
+        command.assert_not_expired()
+        project = self.store.project(command.project_id)
+        root = authorize_project_root(Path(project["root"]), self.config.allowed_project_roots)
+        self._assert_preconditions(command, project)
+        if command.action in MUTATING_ACTIONS:
+            GitAdapter(root, self.config.environment_allowlist).assert_checkpoint_branch(
+                project["checkpoint_branch"], json.loads(project["protected_branches_json"])
+            )
+        accepted = self.store.accept(command, self.effects_dir)
+        if accepted["accepted"]:
+            task = accepted["task"]
+            request = EffectRequest(
+                protocol_version=PROTOCOL_VERSION,
+                effect_key=task["effect_key"],
+                task_id=task["task_id"],
+                project_id=task["project_id"],
+                action=task["action"],
+                payload=command.payload,
+                project_root=str(root),
+                state_dir=str(self.config.state_dir.resolve()),
+                timeout_seconds=self.config.effect_timeout_seconds,
+                command_allowlist=list(self.config.command_allowlist),
+                environment_allowlist=list(self.config.environment_allowlist),
+                agent_adapters=self.config.agent_adapters,
+                created_at=utcnow(),
+            )
+            effect = self.store.effect(task["effect_key"])
+            atomic_json(Path(effect["request_path"]), request.as_dict())
+        return accepted
+
+    def spawn_prepared(self, limit: int = 1) -> list[dict[str, Any]]:
+        launched: list[dict[str, Any]] = []
+        rows = list(self.store.connection.execute(
+            "SELECT * FROM effects WHERE state='PREPARED' ORDER BY created_at LIMIT ?", (limit,)
+        ))
+        module = Path(__file__).resolve()
+        for effect in rows:
+            request_path = Path(effect["request_path"])
+            if not request_path.exists():
+                self.store.mark_ambiguous(effect["effect_key"], "authorized request file missing")
+                continue
+            with self.store.transaction() as tx:
+                claimed = tx.execute(
+                    "UPDATE effects SET state='LAUNCHING',updated_at=? WHERE effect_key=? AND state='PREPARED'",
+                    (utcnow(), effect["effect_key"]),
+                ).rowcount
+                if claimed != 1:
+                    continue
+                tx.execute(
+                    "UPDATE tasks SET state='RUNNING',updated_at=? WHERE task_id=? AND state='PREPARED'",
+                    (utcnow(), effect["task_id"]),
+                )
+            try:
+                proc = subprocess.Popen(
+                    [sys.executable, str(module), "effect-worker", str(request_path)],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                    close_fds=True,
+                    cwd="/",
+                    env=sanitized_environment(self.config.environment_allowlist, {"PYTHONUNBUFFERED": "1"} if "PYTHONUNBUFFERED" in self.config.environment_allowlist else None),
+                )
+            except BaseException:
+                with self.store.transaction() as tx:
+                    tx.execute("UPDATE effects SET state='PREPARED',updated_at=? WHERE effect_key=? AND state='LAUNCHING'", (utcnow(), effect["effect_key"]))
+                    tx.execute("UPDATE tasks SET state='PREPARED',updated_at=? WHERE task_id=? AND state='RUNNING'", (utcnow(), effect["task_id"]))
+                raise
+            launched.append({"effect_key": effect["effect_key"], "pid": proc.pid})
+        return launched
+
+    def reconcile(self) -> list[dict[str, Any]]:
+        observations = RecoveryManager(self.store).reconcile()
+        for observation in observations:
+            self.store.observe("RECOVERY_DECISION", observation)
+        return observations
+
+    def deliver_outbox(self, transport: Transport, limit: int = 100) -> list[str]:
+        delivered: list[str] = []
+        for row in self.store.outbox_pending(limit):
+            payload = json.loads(row["payload_json"])
+            framed = f"{RESULT_BEGIN}\n{canonical_json(payload)}\n{RESULT_END}"
+            transport.deliver(row["message_id"], framed)
+            self.store.mark_sent(row["message_id"])
+            delivered.append(row["message_id"])
+        for token in transport.poll_ack_tokens():
+            self.store.acknowledge(token)
+        return delivered
+
+    def tick(self, transport: Transport | None = None) -> dict[str, Any]:
+        recovery = self.reconcile()
+        launched = self.spawn_prepared(limit=1)
+        delivered = self.deliver_outbox(transport) if transport is not None else []
+        return {"recovery": recovery, "launched": launched, "delivered": delivered, "at": utcnow()}
+
+
+class BridgeDaemon:
+    def __init__(self, coordinator: Coordinator, transport: Transport, poll_seconds: float = 1.0):
+        self.coordinator = coordinator
+        self.transport = transport
+        self.poll_seconds = max(0.05, poll_seconds)
+        self.stopping = False
+
+    def stop(self, *_: Any) -> None:
+        self.stopping = True
+
+    def one_cycle(self) -> dict[str, Any]:
+        accepted: list[dict[str, Any]] = []
+        rejected: list[dict[str, Any]] = []
+        for raw in self.transport.poll_commands():
+            try:
+                accepted.append(self.coordinator.dispatch_text(raw))
+            except Exception as exc:
+                rejected.append({"code": getattr(exc, "code", exc.__class__.__name__), "message": str(exc)})
+        tick = self.coordinator.tick(self.transport)
+        return {"accepted": accepted, "rejected": rejected, **tick}
+
+    def run(self) -> None:
+        signal.signal(signal.SIGTERM, self.stop)
+        signal.signal(signal.SIGINT, self.stop)
+        while not self.stopping:
+            self.one_cycle()
+            time.sleep(self.poll_seconds)
+
+
+def command_schema() -> dict[str, Any]:
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://web-bridge.local/schema/command-envelope-v1.json",
+        "title": "Web Bridge Command Envelope V1",
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "protocol_version", "command_id", "project_id", "conversation_id", "action",
+            "payload", "idempotency_key", "issued_at", "deadline", "preconditions", "source",
+        ],
+        "properties": {
+            "protocol_version": {"const": 1},
+            "command_id": {"type": "string", "pattern": ID_RE.pattern},
+            "project_id": {"type": "string", "pattern": ID_RE.pattern},
+            "conversation_id": {"type": "string", "pattern": ID_RE.pattern},
+            "action": {"enum": sorted(ALLOWED_ACTIONS)},
+            "payload": {"type": "object"},
+            "idempotency_key": {"type": "string", "pattern": ID_RE.pattern},
+            "issued_at": {"type": "string", "format": "date-time"},
+            "deadline": {"type": "string", "format": "date-time"},
+            "preconditions": {"type": "object", "additionalProperties": False, "properties": {
+                "expected_head": {"type": "string"}, "expected_tree": {"type": "string"},
+                "expected_branch": {"type": "string"}, "require_clean": {"type": "boolean"},
+            }},
+            "source": {"type": "object"},
+        },
+    }
+
+
+def effect_request_schema() -> dict[str, Any]:
+    fields = [f.name for f in dataclasses.fields(EffectRequest)]
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://web-bridge.local/schema/effect-request-v1.json",
+        "type": "object", "additionalProperties": False, "required": fields,
+        "properties": {name: {} for name in fields} | {"protocol_version": {"const": 1}},
+    }
+
+
+def effect_result_schema() -> dict[str, Any]:
+    fields = [f.name for f in dataclasses.fields(EffectResult)]
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://web-bridge.local/schema/effect-result-v1.json",
+        "type": "object", "additionalProperties": False, "required": fields,
+        "properties": {name: {} for name in fields} | {
+            "protocol_version": {"const": 1}, "status": {"enum": ["SUCCEEDED", "FAILED", "CANCELLED"]},
+        },
+    }
+
+
+def state_package_schema() -> dict[str, Any]:
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://web-bridge.local/schema/state-package-v1.json",
+        "type": "object", "additionalProperties": False,
+        "required": ["schema", "project_id", "project_root", "created_at"],
+        "properties": {
+            "schema": {"const": "web-bridge-state-package/v1"},
+            "project_id": {"type": "string"}, "project_root": {"type": "string"},
+            "created_at": {"type": "string", "format": "date-time"},
+        },
+    }
+
+
+def prebuilt_package_schema() -> dict[str, Any]:
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://web-bridge.local/schema/prebuilt-package-v1.json",
+        "type": "object", "additionalProperties": False,
+        "required": ["schema", "project_id", "source_root", "git_head", "git_tree", "source_manifest_sha256", "created_at"],
+        "properties": {
+            "schema": {"const": "web-bridge-prebuilt-package/v1"},
+            "project_id": {"type": "string"}, "source_root": {"type": "string"},
+            "git_head": {"type": "string"}, "git_tree": {"type": "string"},
+            "source_manifest_sha256": {"type": "string", "pattern": HEX64_RE.pattern},
+            "created_at": {"type": "string", "format": "date-time"},
+        },
+    }
+
+
+def export_schemas(directory: Path) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    documents = {
+        "command-envelope-v1.json": command_schema(),
+        "effect-request-v1.json": effect_request_schema(),
+        "effect-result-v1.json": effect_result_schema(),
+        "state-package-v1.json": state_package_schema(),
+        "prebuilt-package-v1.json": prebuilt_package_schema(),
+    }
+    for name, document in documents.items():
+        atomic_write(directory / name, (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8"), mode=0o644)
+
+
+def load_config(path: str | None) -> BridgeConfig:
+    return BridgeConfig.from_toml(Path(path)) if path else BridgeConfig.default()
+
+
+def cli_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="web-bridge", description="Durable local Web Bridge Bootstrap V3.1")
+    parser.add_argument("--config", help="TOML configuration path")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("init")
+    register = sub.add_parser("register-project")
+    register.add_argument("project_id")
+    register.add_argument("root")
+    register.add_argument("checkpoint_branch")
+    dispatch = sub.add_parser("dispatch")
+    dispatch.add_argument("file", nargs="?", default="-")
+    sub.add_parser("tick")
+    daemon = sub.add_parser("daemon")
+    daemon.add_argument("--poll-seconds", type=float, default=1.0)
+    doctor = sub.add_parser("doctor")
+    doctor.add_argument("--project-root")
+    sub.add_parser("recover")
+    ack = sub.add_parser("ack")
+    ack.add_argument("ack_token")
+    status = sub.add_parser("status")
+    status.add_argument("--project-id")
+    schemas = sub.add_parser("export-schemas")
+    schemas.add_argument("directory")
+    worker = sub.add_parser("effect-worker")
+    worker.add_argument("request_path")
+    rotate = sub.add_parser("rotate-transport")
+    rotate.add_argument("conversation_id")
+    rotate.add_argument("provider")
+    rotate.add_argument("locator", nargs="?")
+    resolve = sub.add_parser("resolve-ambiguous")
+    resolve.add_argument("effect_key")
+    resolve.add_argument("result_file")
+    return parser
+
+
+def cli(argv: Sequence[str] | None = None) -> int:
+    args = cli_parser().parse_args(argv)
+    if args.command == "effect-worker":
+        return run_effect_worker(Path(args.request_path))
+    config = load_config(args.config)
+    if args.command == "doctor":
+        report = Doctor(config).run(Path(args.project_root).resolve() if args.project_root else None)
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0 if report["overall"] != "RED" else 2
+    if args.command == "export-schemas":
+        export_schemas(Path(args.directory))
+        return 0
+    coordinator = Coordinator(config)
+    try:
+        if args.command == "init":
+            print(canonical_json({"state_dir": str(config.state_dir), "database": str(config.database_path), "version": VERSION}))
+        elif args.command == "register-project":
+            coordinator.register_project(args.project_id, Path(args.root), args.checkpoint_branch)
+            print(canonical_json({"registered": args.project_id}))
+        elif args.command == "dispatch":
+            text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+            print(json.dumps(coordinator.dispatch_text(text), indent=2, sort_keys=True))
+        elif args.command == "tick":
+            transport = SpoolTransport(config.state_dir / "spool")
+            print(json.dumps(coordinator.tick(transport), indent=2, sort_keys=True))
+        elif args.command == "daemon":
+            BridgeDaemon(coordinator, SpoolTransport(config.state_dir / "spool"), args.poll_seconds).run()
+        elif args.command == "recover":
+            print(json.dumps(coordinator.reconcile(), indent=2, sort_keys=True))
+        elif args.command == "ack":
+            ok = coordinator.store.acknowledge(args.ack_token)
+            print(canonical_json({"acknowledged": ok}))
+            return 0 if ok else 1
+        elif args.command == "status":
+            if args.project_id:
+                rows = coordinator.store.connection.execute("SELECT * FROM tasks WHERE project_id=? ORDER BY created_at", (args.project_id,))
+            else:
+                rows = coordinator.store.connection.execute("SELECT * FROM tasks ORDER BY created_at")
+            print(json.dumps([dict(row) for row in rows], indent=2, sort_keys=True))
+        elif args.command == "rotate-transport":
+            session = coordinator.store.rotate_transport(args.conversation_id, args.provider, args.locator)
+            print(canonical_json({"session_id": session}))
+        elif args.command == "resolve-ambiguous":
+            effect = coordinator.store.effect(args.effect_key)
+            if coordinator.store.task(effect["task_id"])["state"] != "AMBIGUOUS":
+                raise StateError("manual resolution is only valid for AMBIGUOUS tasks")
+            obj = strict_json_loads(Path(args.result_file).read_text(encoding="utf-8"))
+            result = EffectResult.from_dict(obj)
+            message = coordinator.store.complete_effect(result)
+            print(canonical_json({"resolved": True, "message_id": message}))
+        return 0
+    finally:
+        coordinator.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(cli())

@@ -1,0 +1,23 @@
+{
+  "$id": "https://web-bridge.local/schema/effect-result-v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "data": {"type": "object"},
+    "effect_key": {"type": "string"},
+    "error": {"type": ["object", "null"]},
+    "exit_code": {"type": ["integer", "null"]},
+    "finished_at": {"format": "date-time", "type": "string"},
+    "protocol_version": {"const": 1},
+    "started_at": {"format": "date-time", "type": "string"},
+    "status": {"enum": ["SUCCEEDED", "FAILED", "CANCELLED"]},
+    "stderr_artifact": {"type": ["string", "null"]},
+    "stdout_artifact": {"type": ["string", "null"]},
+    "task_id": {"type": "string"}
+  },
+  "required": [
+    "protocol_version", "effect_key", "task_id", "status", "started_at", "finished_at",
+    "exit_code", "stdout_artifact", "stderr_artifact", "data", "error"
+  ],
+  "type": "object"
+}

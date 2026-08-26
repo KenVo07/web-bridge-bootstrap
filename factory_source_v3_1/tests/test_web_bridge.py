@@ -1,0 +1,586 @@
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+import web_bridge as wb
+
+
+UTC = dt.timezone.utc
+
+
+def git(root: Path, *args: str) -> str:
+    proc = subprocess.run(
+        ["git", "-C", str(root), *args],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise AssertionError(f"git {' '.join(args)} failed: {proc.stderr}")
+    return proc.stdout.strip()
+
+
+def init_git(root: Path, branch: str = "factory/test") -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    git(root, "init")
+    git(root, "config", "user.email", "factory@example.invalid")
+    git(root, "config", "user.name", "Factory Test")
+    (root / "README.md").write_text("seed\n", encoding="utf-8")
+    git(root, "add", "README.md")
+    git(root, "commit", "-m", "seed")
+    git(root, "checkout", "-b", branch)
+
+
+def config_for(base: Path, project_root: Path, *, adapters: dict | None = None) -> wb.BridgeConfig:
+    state = base / "state"
+    return wb.BridgeConfig(
+        state_dir=state,
+        artifact_dir=state / "artifacts",
+        allowed_project_roots=(project_root.resolve(),),
+        command_allowlist=(Path(sys.executable).name, "python3", "python", "pytest", "make", "node", "npm"),
+        environment_allowlist=("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "PYTHONUNBUFFERED"),
+        protected_branches=("main", "master"),
+        effect_timeout_seconds=30,
+        agent_adapters=adapters or {},
+        web={"transport": "spool", "dry_run": True},
+    )
+
+
+def command(
+    *,
+    command_id: str = "cmd-1",
+    project_id: str = "project-1",
+    conversation_id: str = "conversation-1",
+    action: str = "run_argv",
+    payload: dict | None = None,
+    idempotency_key: str = "idem-1",
+    issued: dt.datetime | None = None,
+    deadline: dt.datetime | None = None,
+    preconditions: dict | None = None,
+) -> wb.CommandEnvelope:
+    issued = issued or dt.datetime.now(UTC)
+    deadline = deadline or issued + dt.timedelta(hours=1)
+    return wb.CommandEnvelope.from_object(
+        {
+            "protocol_version": 1,
+            "command_id": command_id,
+            "project_id": project_id,
+            "conversation_id": conversation_id,
+            "action": action,
+            "payload": payload or {"argv": [Path(sys.executable).name, "-c", "print('ok')"]},
+            "idempotency_key": idempotency_key,
+            "issued_at": issued.isoformat().replace("+00:00", "Z"),
+            "deadline": deadline.isoformat().replace("+00:00", "Z"),
+            "preconditions": preconditions or {},
+            "source": {"provider": "test", "message_id": command_id},
+        }
+    )
+
+
+class ContractTests(unittest.TestCase):
+    def test_valid_single_frame_round_trip(self) -> None:
+        original = command()
+        parsed = wb.CommandEnvelope.parse_frame(original.framed())
+        self.assertEqual(parsed.as_dict(), original.as_dict())
+
+    def test_arbitrary_prose_is_inert(self) -> None:
+        with self.assertRaises(wb.ContractError):
+            wb.CommandEnvelope.parse_frame("please run pytest")
+        with self.assertRaises(wb.ContractError):
+            wb.CommandEnvelope.parse_frame("prefix\n" + command().framed())
+
+    def test_multiple_or_nested_frames_are_rejected(self) -> None:
+        frame = command().framed()
+        with self.assertRaises(wb.ContractError):
+            wb.CommandEnvelope.parse_frame(frame + "\n" + frame)
+        with self.assertRaises(wb.ContractError):
+            wb.extract_single_frame(
+                wb.COMMAND_BEGIN + "\n" + wb.COMMAND_BEGIN + "{}" + wb.COMMAND_END,
+                wb.COMMAND_BEGIN,
+                wb.COMMAND_END,
+            )
+
+    def test_duplicate_json_keys_are_rejected(self) -> None:
+        body = command().as_dict()
+        text = wb.COMMAND_BEGIN + '\n{"protocol_version":1,"protocol_version":1}\n' + wb.COMMAND_END
+        with self.assertRaises(wb.ContractError):
+            wb.CommandEnvelope.parse_frame(text)
+        self.assertEqual(body["protocol_version"], 1)
+
+    def test_non_finite_numbers_and_unknown_fields_are_rejected(self) -> None:
+        with self.assertRaises(wb.ContractError):
+            wb.strict_json_loads('{"x":NaN}')
+        obj = command().as_dict()
+        obj["surprise"] = True
+        with self.assertRaises(wb.ContractError):
+            wb.CommandEnvelope.from_object(obj)
+
+    def test_deadline_must_be_future_and_after_issue(self) -> None:
+        now = dt.datetime.now(UTC)
+        with self.assertRaises(wb.ContractError):
+            command(issued=now, deadline=now)
+        expired = command(issued=now - dt.timedelta(hours=2), deadline=now - dt.timedelta(hours=1))
+        with self.assertRaises(wb.ContractError):
+            expired.assert_not_expired(now)
+
+    def test_semantic_digest_ignores_retry_metadata_but_not_intent(self) -> None:
+        a = command(command_id="cmd-a", idempotency_key="same")
+        b = command(
+            command_id="cmd-b",
+            idempotency_key="same",
+            issued=dt.datetime.now(UTC) + dt.timedelta(seconds=1),
+        )
+        c = command(command_id="cmd-c", idempotency_key="different")
+        self.assertEqual(a.semantic_digest, b.semantic_digest)
+        self.assertNotEqual(a.semantic_digest, c.semantic_digest)
+
+    def test_runtime_schema_action_parity(self) -> None:
+        schema_actions = set(wb.command_schema()["properties"]["action"]["enum"])
+        self.assertEqual(schema_actions, wb.ALLOWED_ACTIONS)
+        self.assertEqual(wb.effect_result_schema()["properties"]["status"]["enum"], ["SUCCEEDED", "FAILED", "CANCELLED"])
+
+
+class SecurityTests(unittest.TestCase):
+    def test_shell_git_network_and_unlisted_exec_are_denied(self) -> None:
+        allow = ("python3",)
+        for argv in (["bash", "-c", "id"], ["git", "status"], ["curl", "https://example.invalid"], ["ruby", "-e", "1"]):
+            with self.subTest(argv=argv), self.assertRaises(wb.SecurityError):
+                wb.validate_argv(list(argv), allow)
+        self.assertEqual(wb.validate_argv(["python3", "-V"], allow)[0], "python3")
+
+    def test_path_escape_and_symlink_component_are_denied(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "root"
+            root.mkdir()
+            outside = Path(td) / "outside"
+            outside.mkdir()
+            with self.assertRaises(wb.SecurityError):
+                wb.resolve_contained(root, "../outside", must_exist=True)
+            link = root / "link"
+            try:
+                link.symlink_to(outside, target_is_directory=True)
+            except OSError:
+                self.skipTest("symlink creation unavailable")
+            with self.assertRaises(wb.SecurityError):
+                wb.resolve_contained(root, "link", must_exist=True)
+
+    def test_environment_allowlist_and_secret_scrubbing(self) -> None:
+        old = dict(os.environ)
+        try:
+            os.environ["VISIBLE"] = "yes"
+            os.environ["GITHUB_TOKEN"] = "never-forward"
+            env = wb.sanitized_environment(("VISIBLE", "GITHUB_TOKEN", "PATH"))
+            self.assertEqual(env["VISIBLE"], "yes")
+            self.assertNotIn("GITHUB_TOKEN", env)
+            with self.assertRaises(wb.SecurityError):
+                wb.sanitized_environment(("PATH",), {"NOT_ALLOWED": "x"})
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+
+    def test_protected_and_wrong_git_branch_are_denied(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "repo"
+            init_git(root)
+            adapter = wb.GitAdapter(root)
+            adapter.assert_checkpoint_branch("factory/test", ("main", "master"))
+            with self.assertRaises(wb.SecurityError):
+                adapter.assert_checkpoint_branch("different", ("main", "master"))
+            git(root, "checkout", "-b", "main")
+            with self.assertRaises(wb.SecurityError):
+                adapter.assert_checkpoint_branch("main", ("main", "master"))
+
+
+class StoreAndRecoveryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.root = self.base / "project"
+        self.root.mkdir()
+        self.store = wb.Store(self.base / "bridge.sqlite3")
+        self.store.register_project("project-1", self.root, "factory/test", ("main", "master"))
+        self.effects = self.base / "effects"
+
+    def tearDown(self) -> None:
+        self.store.close()
+        self.tmp.cleanup()
+
+    def accept(self, **kwargs):
+        return self.store.accept(command(**kwargs), self.effects)
+
+    def test_migration_is_idempotent_and_wal_enabled(self) -> None:
+        self.store.migrate()
+        self.store.migrate()
+        mode = self.store.connection.execute("PRAGMA journal_mode").fetchone()[0]
+        version = self.store.connection.execute("SELECT value FROM schema_meta WHERE key='schema_version'").fetchone()[0]
+        self.assertEqual(mode.lower(), "wal")
+        self.assertEqual(version, str(wb.Store.SCHEMA_VERSION))
+
+    def test_durable_idempotency_and_semantic_deduplication(self) -> None:
+        first = self.accept()
+        duplicate_key = self.accept(command_id="cmd-2")
+        self.assertTrue(first["accepted"])
+        self.assertTrue(duplicate_key["duplicate"])
+        self.store.transition(first["task"]["task_id"], "CANCELLED")
+        semantic = self.accept(command_id="cmd-3", idempotency_key="idem-3")
+        self.assertTrue(semantic["accepted"])
+        self.store.transition(semantic["task"]["task_id"], "CANCELLED")
+        same_semantic = self.store.accept(
+            command(command_id="cmd-4", idempotency_key="idem-3"), self.effects
+        )
+        self.assertTrue(same_semantic["duplicate"])
+
+    def test_one_active_task_capacity_is_enforced(self) -> None:
+        first = self.accept()
+        with self.assertRaises(wb.CapacityError):
+            self.accept(command_id="cmd-2", idempotency_key="idem-2", action="git_status", payload={})
+        self.store.transition(first["task"]["task_id"], "CANCELLED")
+        second = self.accept(command_id="cmd-2", idempotency_key="idem-2", action="git_status", payload={})
+        self.assertTrue(second["accepted"])
+
+    def test_terminal_result_and_outbox_are_atomic_and_idempotent(self) -> None:
+        task = self.accept()["task"]
+        result = wb.EffectResult(
+            1, task["effect_key"], task["task_id"], "SUCCEEDED",
+            wb.utcnow(), wb.utcnow(), 0, None, None, {"answer": 42}, None,
+        )
+        message = self.store.complete_effect(result)
+        self.assertEqual(self.store.task(task["task_id"])["state"], "SUCCEEDED")
+        row = self.store.connection.execute("SELECT * FROM outbox WHERE message_id=?", (message,)).fetchone()
+        self.assertIsNotNone(row)
+        self.assertEqual(message, self.store.complete_effect(result))
+        conflicting = wb.EffectResult(
+            1, task["effect_key"], task["task_id"], "SUCCEEDED",
+            result.started_at, result.finished_at, 0, None, None, {"answer": 43}, None,
+        )
+        with self.assertRaises(wb.StateError):
+            self.store.complete_effect(conflicting)
+
+    def test_sent_is_not_acked_and_ack_is_idempotent(self) -> None:
+        task = self.accept()["task"]
+        result = wb.EffectResult(1, task["effect_key"], task["task_id"], "FAILED", wb.utcnow(), wb.utcnow(), 7, None, None, {}, {"code": "X"})
+        message = self.store.complete_effect(result)
+        row = self.store.connection.execute("SELECT ack_token FROM outbox WHERE message_id=?", (message,)).fetchone()
+        self.store.mark_sent(message)
+        state = self.store.connection.execute("SELECT state FROM outbox WHERE message_id=?", (message,)).fetchone()[0]
+        self.assertEqual(state, "SENT")
+        self.assertTrue(self.store.acknowledge(row["ack_token"]))
+        self.assertTrue(self.store.acknowledge(row["ack_token"]))
+        state = self.store.connection.execute("SELECT state FROM outbox WHERE message_id=?", (message,)).fetchone()[0]
+        self.assertEqual(state, "ACKED")
+        self.assertFalse(self.store.acknowledge("ack-missing"))
+
+    def test_logical_conversation_survives_transport_rotation(self) -> None:
+        task = self.accept()["task"]
+        first = self.store.rotate_transport("conversation-1", "spool", "page-a")
+        second = self.store.rotate_transport("conversation-1", "playwright", "page-b")
+        self.assertNotEqual(first, second)
+        conv = self.store.connection.execute("SELECT * FROM conversations WHERE conversation_id='conversation-1'").fetchone()
+        self.assertEqual(conv["generation"], 2)
+        self.assertEqual(conv["transport_session_id"], second)
+        self.assertEqual(self.store.task(task["task_id"])["conversation_id"], "conversation-1")
+
+    def test_prepared_without_receipt_is_safe_not_started(self) -> None:
+        task = self.accept()["task"]
+        decisions = wb.RecoveryManager(self.store).reconcile()
+        self.assertEqual(decisions[0]["decision"], "SAFE_NOT_STARTED")
+        self.assertEqual(self.store.task(task["task_id"])["state"], "PREPARED")
+
+    def test_launch_gap_is_ambiguous_and_never_replayed(self) -> None:
+        task = self.accept()["task"]
+        with self.store.transaction() as tx:
+            tx.execute("UPDATE effects SET state='LAUNCHING' WHERE effect_key=?", (task["effect_key"],))
+            tx.execute("UPDATE tasks SET state='RUNNING' WHERE task_id=?", (task["task_id"],))
+        decisions = wb.RecoveryManager(self.store).reconcile()
+        self.assertEqual(decisions[0]["decision"], "AMBIGUOUS_LAUNCH_GAP")
+        self.assertEqual(self.store.task(task["task_id"])["state"], "AMBIGUOUS")
+        self.assertEqual(self.store.effect(task["effect_key"])["state"], "AMBIGUOUS")
+        self.assertEqual(wb.RecoveryManager(self.store).reconcile(), [])
+
+    def test_dead_started_worker_is_ambiguous(self) -> None:
+        task = self.accept()["task"]
+        effect = self.store.effect(task["effect_key"])
+        started = {
+            "effect_key": task["effect_key"], "task_id": task["task_id"],
+            "pid": 99999999, "boot_id": wb.boot_id(), "start_ticks": 1,
+            "started_at": wb.utcnow(),
+        }
+        wb.atomic_json(Path(effect["started_path"]), started)
+        decisions = wb.RecoveryManager(self.store).reconcile()
+        self.assertEqual(decisions[0]["decision"], "AMBIGUOUS_NO_RESULT")
+        self.assertEqual(self.store.task(task["task_id"])["state"], "AMBIGUOUS")
+
+    def test_late_matching_result_resolves_ambiguous(self) -> None:
+        task = self.accept()["task"]
+        self.store.mark_ambiguous(task["effect_key"], "test ambiguity")
+        result = wb.EffectResult(1, task["effect_key"], task["task_id"], "SUCCEEDED", wb.utcnow(), wb.utcnow(), 0, None, None, {"recovered": True}, None)
+        message = self.store.complete_effect(result)
+        self.assertTrue(message.startswith("msg-"))
+        self.assertEqual(self.store.task(task["task_id"])["state"], "SUCCEEDED")
+
+    def test_result_identity_mismatch_is_rejected(self) -> None:
+        task = self.accept()["task"]
+        effect = self.store.effect(task["effect_key"])
+        bad = wb.EffectResult(1, task["effect_key"], "task-wrong", "FAILED", wb.utcnow(), wb.utcnow(), 1, None, None, {}, {"code": "bad"})
+        wb.atomic_json(Path(effect["result_path"]), bad.as_dict())
+        with self.assertRaises(wb.StateError):
+            wb.RecoveryManager(self.store).ingest_result_file(effect)
+
+
+class CoordinatorTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.root = self.base / "repo"
+        init_git(self.root)
+        self.config = config_for(self.base, self.root)
+        self.coordinator = wb.Coordinator(self.config)
+        self.coordinator.register_project("project-1", self.root, "factory/test")
+
+    def tearDown(self) -> None:
+        self.coordinator.close()
+        self.tmp.cleanup()
+
+    def test_git_preconditions_are_enforced_before_acceptance(self) -> None:
+        head = git(self.root, "rev-parse", "HEAD")
+        good = command(action="git_status", payload={}, preconditions={"expected_head": head, "expected_branch": "factory/test"})
+        accepted = self.coordinator.dispatch_text(good.framed())
+        self.assertTrue(accepted["accepted"])
+        self.coordinator.store.transition(accepted["task"]["task_id"], "CANCELLED")
+        bad = command(command_id="cmd-2", idempotency_key="idem-2", action="git_status", payload={}, preconditions={"expected_head": "0" * 40})
+        with self.assertRaises(wb.StateError):
+            self.coordinator.dispatch_text(bad.framed())
+
+    def test_mutation_requires_checkpoint_branch(self) -> None:
+        git(self.root, "checkout", "-b", "other")
+        with self.assertRaises(wb.SecurityError):
+            self.coordinator.dispatch_text(command().framed())
+
+    def test_spawn_claim_prevents_duplicate_launch(self) -> None:
+        accepted = self.coordinator.dispatch_text(command().framed())
+
+        class FakeProcess:
+            pid = 424242
+
+        with mock.patch.object(wb.subprocess, "Popen", return_value=FakeProcess()) as popen:
+            first = self.coordinator.spawn_prepared(limit=1)
+            second = self.coordinator.spawn_prepared(limit=1)
+        self.assertEqual(len(first), 1)
+        self.assertEqual(second, [])
+        self.assertEqual(popen.call_count, 1)
+        effect = self.coordinator.store.effect(accepted["task"]["effect_key"])
+        task = self.coordinator.store.task(accepted["task"]["task_id"])
+        self.assertEqual(effect["state"], "LAUNCHING")
+        self.assertEqual(task["state"], "RUNNING")
+
+    def test_synchronous_spawn_failure_returns_to_prepared(self) -> None:
+        accepted = self.coordinator.dispatch_text(command().framed())
+        with mock.patch.object(wb.subprocess, "Popen", side_effect=OSError("boom")):
+            with self.assertRaises(OSError):
+                self.coordinator.spawn_prepared(limit=1)
+        self.assertEqual(self.coordinator.store.effect(accepted["task"]["effect_key"])["state"], "PREPARED")
+        self.assertEqual(self.coordinator.store.task(accepted["task"]["task_id"])["state"], "PREPARED")
+
+
+class ArtifactPackageTransportTests(unittest.TestCase):
+    def test_artifact_corruption_is_detected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store = wb.ArtifactStore(Path(td))
+            digest = store.put_text("hello")
+            store._path(digest).write_text("tampered", encoding="utf-8")
+            with self.assertRaises(wb.StateError):
+                store.get_bytes(digest)
+            self.assertTrue(store.verify_all())
+
+    def test_deterministic_zip_and_manifest_verification(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            one = Path(td) / "one.zip"
+            two = Path(td) / "two.zip"
+            entries = {"b.txt": b"b", "a.txt": b"a"}
+            wb.deterministic_zip(entries, one)
+            wb.deterministic_zip(dict(reversed(list(entries.items()))), two)
+            self.assertEqual(one.read_bytes(), two.read_bytes())
+            self.assertTrue(wb.verify_deterministic_package(one)["verified"])
+
+    def test_zip_slip_and_zip_symlink_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            slip = Path(td) / "slip.zip"
+            with zipfile.ZipFile(slip, "w") as zf:
+                zf.writestr("../escape", b"x")
+            with zipfile.ZipFile(slip, "r") as zf, self.assertRaises(wb.SecurityError):
+                wb.safe_zip_members(zf)
+            symlink = Path(td) / "symlink.zip"
+            with zipfile.ZipFile(symlink, "w") as zf:
+                info = zipfile.ZipInfo("link")
+                info.create_system = 3
+                info.external_attr = 0o120777 << 16
+                zf.writestr(info, b"target")
+            with zipfile.ZipFile(symlink, "r") as zf, self.assertRaises(wb.SecurityError):
+                wb.safe_zip_members(zf)
+
+    def test_state_package_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            root = base / "project"
+            root.mkdir()
+            cfg = config_for(base, root)
+            store = wb.Store(cfg.database_path)
+            artifacts = wb.ArtifactStore(cfg.artifact_dir)
+            try:
+                store.register_project("p", root, "factory/test", ("main", "master"))
+                artifact = artifacts.put_text("payload")
+                package = base / "state.zip"
+                report = wb.PackageBuilder(cfg, store, artifacts).build_state_package("p", package)
+                self.assertEqual(report["artifact_digest"], wb.sha256_file(package))
+                destination = base / "restore"
+                restored = wb.PackageBuilder(cfg, store, artifacts).restore_state_package(package, destination)
+                self.assertTrue(restored["restored"])
+                self.assertTrue((destination / f"artifacts/{artifact}").is_file())
+                conn = sqlite3.connect(destination / "state/bridge.sqlite3")
+                try:
+                    self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                finally:
+                    conn.close()
+            finally:
+                store.close()
+
+    def test_prebuilt_package_has_source_fidelity_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            root = base / "repo"
+            init_git(root)
+            cfg = config_for(base, root)
+            store = wb.Store(cfg.database_path)
+            artifacts = wb.ArtifactStore(cfg.artifact_dir)
+            try:
+                store.register_project("p", root, "factory/test", ("main", "master"))
+                package = base / "prebuilt.zip"
+                report = wb.PackageBuilder(cfg, store, artifacts).build_prebuilt_package("p", root, package)
+                self.assertTrue(wb.verify_deterministic_package(package)["verified"])
+                with zipfile.ZipFile(package, "r") as zf:
+                    meta = json.loads(zf.read("PREBUILT_PACKAGE.json"))
+                    manifest = json.loads(zf.read("SOURCE_MANIFEST.json"))
+                self.assertEqual(meta["git_head"], git(root, "rev-parse", "HEAD"))
+                self.assertEqual(meta["git_tree"], git(root, "rev-parse", "HEAD^{tree}"))
+                self.assertEqual(meta["source_manifest_sha256"], manifest["manifest_sha256"])
+                self.assertEqual(report["artifact_digest"], wb.sha256_file(package))
+            finally:
+                store.close()
+
+    def test_endpoint_capacity_and_idempotent_release(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store = wb.Store(Path(td) / "db.sqlite3")
+            try:
+                store.set_endpoint("e1", "codex", 1, "GREEN")
+                lease = store.acquire_endpoint("codex", "task-a")
+                with self.assertRaises(wb.CapacityError):
+                    store.acquire_endpoint("codex", "task-b")
+                self.assertTrue(store.release_endpoint(lease["lease_id"]))
+                self.assertTrue(store.release_endpoint(lease["lease_id"]))
+                self.assertEqual(store.acquire_endpoint("codex", "task-b")["endpoint"]["endpoint_id"], "e1")
+            finally:
+                store.close()
+
+    def test_spool_transport_is_durable_and_delivery_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            spool = wb.SpoolTransport(Path(td))
+            frame = command().framed()
+            wb.atomic_write(spool.inbox / "001.txt", frame.encode("utf-8"))
+            self.assertEqual(spool.poll_commands(), [frame])
+            self.assertEqual(spool.poll_commands(), [])
+            spool.deliver("msg-1", "result")
+            spool.deliver("msg-1", "result")
+            with self.assertRaises(wb.StateError):
+                spool.deliver("msg-1", "conflict")
+            wb.atomic_write(spool.acks / "ack-1", b"")
+            self.assertEqual(spool.poll_ack_tokens(), ["ack-1"])
+            self.assertEqual(spool.poll_ack_tokens(), [])
+
+    def test_playwright_seam_defaults_to_dry_run_and_never_false_acks(self) -> None:
+        profile = {
+            "user_data_dir": "~/.local/share/web-bridge/test-profile",
+            "conversation_url": "https://chatgpt.com/c/test",
+            "composer_selector": "textarea",
+            "send_selector": "button",
+        }
+        transport = wb.PlaywrightChatGPTTransport(profile, dry_run=True)
+        with self.assertRaises(wb.StateError):
+            transport.deliver("msg-1", "result")
+        self.assertEqual(transport.poll_ack_tokens(), [])
+        self.assertIn(transport.probe()["status"], {"YELLOW", "GREEN"})
+
+
+class EffectAdapterDoctorTests(unittest.TestCase):
+    def test_run_argv_effect_captures_content_addressed_output(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "project"
+            state = Path(td) / "state"
+            root.mkdir()
+            req = wb.EffectRequest(
+                1, "effect-1", "task-1", "p", "run_argv",
+                {"argv": [sys.executable, "-c", "print('hello-effect')"]},
+                str(root), str(state), 20, [Path(sys.executable).name],
+                ["PATH", "HOME", "LANG", "TMPDIR"], {}, wb.utcnow(),
+            )
+            result = wb.EffectExecutor(req).execute()
+            self.assertEqual(result.status, "SUCCEEDED")
+            self.assertIsNotNone(result.stdout_artifact)
+            data = wb.ArtifactStore(state / "artifacts").get_bytes(result.stdout_artifact)
+            self.assertIn(b"hello-effect", data)
+
+    def test_configured_agent_adapter_uses_files_without_shell(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            root = base / "project"
+            state = base / "state"
+            root.mkdir()
+            helper = root / "fake_agent.py"
+            helper.write_text(
+                "import pathlib,sys\n"
+                "prompt=pathlib.Path(sys.argv[1]).read_text()\n"
+                "pathlib.Path(sys.argv[2]).write_text('agent:'+prompt)\n",
+                encoding="utf-8",
+            )
+            adapters = {"fake": {"argv": [sys.executable, str(helper), "{prompt_file}", "{output_file}"]}}
+            req = wb.EffectRequest(
+                1, "effect-agent", "task-agent", "p", "run_agent",
+                {"adapter": "fake", "prompt": "hello"}, str(root), str(state), 20,
+                [Path(sys.executable).name], ["PATH", "HOME", "LANG", "TMPDIR"], adapters, wb.utcnow(),
+            )
+            result = wb.EffectExecutor(req).execute()
+            self.assertEqual(result.status, "SUCCEEDED")
+            output = wb.ArtifactStore(state / "artifacts").get_bytes(result.stdout_artifact).decode()
+            self.assertEqual(output, "agent:hello")
+
+    def test_doctor_and_schema_export_are_machine_readable(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "project"
+            root.mkdir()
+            cfg = config_for(Path(td), root)
+            report = wb.Doctor(cfg).run()
+            self.assertEqual(report["schema"], "web-bridge-doctor/v1")
+            self.assertNotEqual(report["overall"], "RED")
+            schema_dir = Path(td) / "schemas"
+            wb.export_schemas(schema_dir)
+            expected = {
+                "command-envelope-v1.json", "effect-request-v1.json", "effect-result-v1.json",
+                "state-package-v1.json", "prebuilt-package-v1.json",
+            }
+            self.assertEqual({p.name for p in schema_dir.iterdir()}, expected)
+            for path in schema_dir.iterdir():
+                self.assertIsInstance(json.loads(path.read_text(encoding="utf-8")), dict)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

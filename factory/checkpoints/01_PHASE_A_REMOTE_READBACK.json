@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "phase": "A_ARCHITECTURE",
+  "remote_branch": "factory/pro-v3-1-20260827",
+  "remote_head": "c1d798d495de26e056f48724cb2f049cab77ce14",
+  "remote_tree": "b27029d174ec7369120059bae12dbdb45ca499b1",
+  "readback": "PASS",
+  "important_file": "docs/adr/ADR-0001-core-architecture.md",
+  "important_file_blob": "b9847b8caee6d31e398fb1fcda5f2c9edff28249"
+}

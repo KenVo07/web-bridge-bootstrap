@@ -11,7 +11,7 @@
   "session_start_canary_head": "806e3ede0eb5b45755f139e747a16e5799903e53",
   "session_start_canary_tree": "10262ab964fecfd9728c2f911e890115451cf60e",
   "last_remote_readback": "PASS",
-  "current_phase": "A_ARCHITECTURE_COMPLETE_CHECKPOINT_PENDING",
+  "current_phase": "B_CONTRACTS_IN_PROGRESS",
   "completed_subsystems": [
     "remote_durability_gate",
     "input_audit",
@@ -32,8 +32,15 @@
   ],
   "red_seams": [],
   "next_phase": "B_CONTRACTS_AND_STATE_MODEL",
-  "expected_remote_head": "PENDING_PHASE_A_COMMIT",
-  "verified_remote_head": "806e3ede0eb5b45755f139e747a16e5799903e53",
-  "verified_remote_tree": "10262ab964fecfd9728c2f911e890115451cf60e",
-  "factory_verdict": "IN_PROGRESS"
+  "expected_remote_head": "c1d798d495de26e056f48724cb2f049cab77ce14",
+  "verified_remote_head": "c1d798d495de26e056f48724cb2f049cab77ce14",
+  "verified_remote_tree": "b27029d174ec7369120059bae12dbdb45ca499b1",
+  "factory_verdict": "IN_PROGRESS",
+  "phase_checkpoints": {
+    "phase_a": {
+      "head": "c1d798d495de26e056f48724cb2f049cab77ce14",
+      "tree": "b27029d174ec7369120059bae12dbdb45ca499b1",
+      "remote_readback": "PASS"
+    }
+  }
 }

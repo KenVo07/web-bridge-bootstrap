@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "factory_run_id": "WEB_BRIDGE_BOOTSTRAP_PRO_FACTORY_V3_1_20260827",
+  "input_package": "WEB_BRIDGE_BOOTSTRAP_PRO_FACTORY_INPUT_V3_1_20260827_AEST.zip",
+  "input_sha256": "f452224ac0149fe747089e4f3f595a95b2fe73d30dcf945ad9c93e2ba74ab156",
+  "remote_repository": "KenVo07/web-bridge-bootstrap",
+  "remote_factory_branch": "factory/pro-v3-1-20260827",
+  "remote_durability_bootstrap": "PASS",
+  "bootstrap_head": "1f6cb88ba10d3dd34530a6f13fc3a772b8dd59dc",
+  "bootstrap_tree": "ae411fc7f2e9b16f55792a1d161d13f6acda17cc",
+  "session_start_canary_head": "806e3ede0eb5b45755f139e747a16e5799903e53",
+  "session_start_canary_tree": "10262ab964fecfd9728c2f911e890115451cf60e",
+  "last_remote_readback": "PASS",
+  "current_phase": "A_ARCHITECTURE_COMPLETE_CHECKPOINT_PENDING",
+  "completed_subsystems": [
+    "remote_durability_gate",
+    "input_audit",
+    "architecture_decision",
+    "threat_boundary"
+  ],
+  "verification_summary": {
+    "input_checksums": "PASS",
+    "remote_canary": "PASS",
+    "source_tests": "NOT_STARTED"
+  },
+  "yellow_seams": [
+    "chatgpt_live_selectors",
+    "browser_profile_auth",
+    "codex_wrapper_templates",
+    "agy_installed_syntax",
+    "quota_probe"
+  ],
+  "red_seams": [],
+  "next_phase": "B_CONTRACTS_AND_STATE_MODEL",
+  "expected_remote_head": "PENDING_PHASE_A_COMMIT",
+  "verified_remote_head": "806e3ede0eb5b45755f139e747a16e5799903e53",
+  "verified_remote_tree": "10262ab964fecfd9728c2f911e890115451cf60e",
+  "factory_verdict": "IN_PROGRESS"
+}

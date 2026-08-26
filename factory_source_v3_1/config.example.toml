@@ -1,0 +1,28 @@
+[bridge]
+state_dir = "~/.local/state/web-bridge"
+artifact_dir = "~/.local/state/web-bridge/artifacts"
+effect_timeout_seconds = 3600
+
+[security]
+allowed_project_roots = ["~/src"]
+command_allowlist = ["python3", "python", "pytest", "make", "node", "npm"]
+environment_allowlist = ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "PYTHONUNBUFFERED"]
+protected_branches = ["main", "master"]
+
+[agents.codex]
+probe = ["codex", "--version"]
+argv = ["codex", "exec", "--cwd", "{worktree}", "--output-last-message", "{output_file}", "-"]
+
+[agents.agy]
+probe = ["agy", "--version"]
+argv = ["agy", "run", "--workspace", "{worktree}", "--prompt-file", "{prompt_file}", "--output", "{output_file}"]
+
+[web]
+transport = "spool"
+dry_run = true
+# For the empirical Playwright seam, switch transport to "playwright" and add:
+# user_data_dir = "~/.local/share/web-bridge/chromium-profile"
+# conversation_url = "https://chatgpt.com/c/<conversation>"
+# composer_selector = "textarea"
+# send_selector = "button[data-testid='send-button']"
+# selector_timeout_ms = 30000

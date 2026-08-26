@@ -1,0 +1,26 @@
+{
+  "$id": "https://web-bridge.local/schema/effect-request-v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "action": {"type": "string"},
+    "agent_adapters": {"type": "object"},
+    "command_allowlist": {"items": {"type": "string"}, "type": "array"},
+    "created_at": {"format": "date-time", "type": "string"},
+    "effect_key": {"type": "string"},
+    "environment_allowlist": {"items": {"type": "string"}, "type": "array"},
+    "payload": {"type": "object"},
+    "project_id": {"type": "string"},
+    "project_root": {"type": "string"},
+    "protocol_version": {"const": 1},
+    "state_dir": {"type": "string"},
+    "task_id": {"type": "string"},
+    "timeout_seconds": {"maximum": 86400, "minimum": 1, "type": "integer"}
+  },
+  "required": [
+    "protocol_version", "effect_key", "task_id", "project_id", "action", "payload",
+    "project_root", "state_dir", "timeout_seconds", "command_allowlist",
+    "environment_allowlist", "agent_adapters", "created_at"
+  ],
+  "type": "object"
+}

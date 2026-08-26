@@ -1,0 +1,13 @@
+{
+  "$id": "https://web-bridge.local/schema/state-package-v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "created_at": {"format": "date-time", "type": "string"},
+    "project_id": {"type": "string"},
+    "project_root": {"type": "string"},
+    "schema": {"const": "web-bridge-state-package/v1"}
+  },
+  "required": ["schema", "project_id", "project_root", "created_at"],
+  "type": "object"
+}

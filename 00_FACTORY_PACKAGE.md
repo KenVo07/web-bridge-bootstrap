@@ -5,8 +5,10 @@
 - Factory input: `WEB_BRIDGE_BOOTSTRAP_PRO_FACTORY_INPUT_V3_1_20260827_AEST.zip`
 - Input SHA-256: `f452224ac0149fe747089e4f3f595a95b2fe73d30dcf945ad9c93e2ba74ab156`
 - Canonical factory repository: `KenVo07/web-bridge-bootstrap`
-- Canonical factory branch: `factory/pro-v3-1-20260827`
+- Original V3.1 factory branch: `factory/pro-v3-1-20260827` (head `676f1a6347152140df59b742662f42e040e06f12`)
 - `main` mutation: forbidden
+
+> **Superseded source identity.** The V3.1 branch above is a defective immutable baseline, preserved unmodified as forensic evidence. It must not be used as qualification source. The authoritative source of record is the V3.1.1 remediation branch `factory/remediation-v3-1-1-20260827`; establish source identity as directed by `factory_source_v3_1/docs/FLASH_LOCAL_OWNER_PROMPT.md` §2.
 
 ## Package purpose
 

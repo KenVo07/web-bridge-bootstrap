@@ -87,8 +87,16 @@ class PlaywrightChatGPTTransport:
         try:
             import playwright.sync_api  # type: ignore
         except Exception as exc:
-            return {"status": "YELLOW", "reason": f"Playwright unavailable: {exc}", "dry_run": self.dry_run}
-        return {"status": "YELLOW" if self.dry_run else "GREEN", "reason": "live selector probe required", "dry_run": self.dry_run}
+            return {
+                "status": "YELLOW", "scope": EXECUTABLE_PROBE_SCOPE,
+                "reason": f"Playwright unavailable: {exc}", "dry_run": self.dry_run,
+            }
+        return {
+            "status": "YELLOW" if self.dry_run else "GREEN",
+            "scope": EXECUTABLE_PROBE_SCOPE,
+            "reason": "Playwright import succeeded; live selector probe still required",
+            "dry_run": self.dry_run,
+        }
 
     def deliver(self, message_id: str, framed_result: str) -> None:
         if self.dry_run:
@@ -127,16 +135,22 @@ class Doctor:
                 list(argv), text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 timeout=timeout, shell=False, env=sanitized_environment(("PATH", "HOME", "LANG")),
             )
-            return {"status": "GREEN" if proc.returncode == 0 else "YELLOW", "exit_code": proc.returncode, "output": proc.stdout[:1000]}
+            return {
+                "status": "GREEN" if proc.returncode == 0 else "YELLOW",
+                "scope": EXECUTABLE_PROBE_SCOPE,
+                "exit_code": proc.returncode,
+                "output": proc.stdout[:1000],
+            }
         except FileNotFoundError:
-            return {"status": "YELLOW", "reason": "not installed"}
+            return {"status": "YELLOW", "scope": EXECUTABLE_PROBE_SCOPE, "reason": "not installed"}
         except Exception as exc:
-            return {"status": "YELLOW", "reason": str(exc)}
+            return {"status": "YELLOW", "scope": EXECUTABLE_PROBE_SCOPE, "reason": str(exc)}
 
     def run(self, project_root: Path | None = None) -> dict[str, Any]:
         checks: dict[str, Any] = {}
         checks["python"] = {
             "status": "GREEN" if sys.version_info >= (3, 11) else "RED",
+            "scope": DETERMINISTIC_LOCAL_SCOPE,
             "version": sys.version.split()[0],
             "required": ">=3.11 (3.12 target)",
         }
@@ -145,40 +159,73 @@ class Doctor:
             probe = self.config.state_dir / ".doctor-write"
             atomic_write(probe, b"ok")
             probe.unlink()
-            checks["state_dir"] = {"status": "GREEN", "path": str(self.config.state_dir)}
+            checks["state_dir"] = {"status": "GREEN", "scope": DETERMINISTIC_LOCAL_SCOPE, "path": str(self.config.state_dir)}
         except Exception as exc:
-            checks["state_dir"] = {"status": "RED", "reason": str(exc)}
+            checks["state_dir"] = {"status": "RED", "scope": DETERMINISTIC_LOCAL_SCOPE, "reason": str(exc)}
         try:
             conn = sqlite3.connect(":memory:")
             sqlite_version = conn.execute("select sqlite_version()").fetchone()[0]
             conn.close()
-            checks["sqlite"] = {"status": "GREEN", "version": sqlite_version}
+            checks["sqlite"] = {"status": "GREEN", "scope": DETERMINISTIC_LOCAL_SCOPE, "version": sqlite_version}
         except Exception as exc:
-            checks["sqlite"] = {"status": "RED", "reason": str(exc)}
+            checks["sqlite"] = {"status": "RED", "scope": DETERMINISTIC_LOCAL_SCOPE, "reason": str(exc)}
         checks["git"] = self._probe_command(["git", "--version"])
         if project_root is not None:
             try:
                 root = authorize_project_root(project_root, self.config.allowed_project_roots)
-                checks["project"] = {"status": "GREEN", **GitAdapter(root, self.config.environment_allowlist).status()}
+                checks["project"] = {"status": "GREEN", "scope": DETERMINISTIC_LOCAL_SCOPE, **GitAdapter(root, self.config.environment_allowlist).status()}
             except Exception as exc:
-                checks["project"] = {"status": "RED", "reason": str(exc)}
+                checks["project"] = {"status": "RED", "scope": DETERMINISTIC_LOCAL_SCOPE, "reason": str(exc)}
         for name, adapter in self.config.agent_adapters.items():
             if not isinstance(adapter, dict) or not isinstance(adapter.get("probe"), list):
-                checks[f"agent:{name}"] = {"status": "YELLOW", "reason": "probe argv not configured"}
+                check = {"status": "YELLOW", "scope": EXECUTABLE_PROBE_SCOPE, "reason": "probe argv not configured"}
             else:
-                checks[f"agent:{name}"] = self._probe_command([str(x) for x in adapter["probe"]])
+                check = self._probe_command([str(x) for x in adapter["probe"]])
+            # A successful probe proves the executable exists and answered. It never
+            # certifies authenticated execution, output semantics, worktree containment,
+            # timeout behavior, or session continuity for the real adapter.
+            check["adapter_compatibility"] = "YELLOW"
+            check["adapter_compatibility_reason"] = (
+                f"{check['scope']} result only; promotion to {REAL_ADAPTER_COMPATIBILITY_SCOPE} GREEN requires the "
+                f"recorded no-op canary evidence mandated by {COMPATIBILITY_AUTHORITY_DOC}"
+            )
+            checks[f"agent:{name}"] = check
         web_transport = str(self.config.web.get("transport", "spool"))
         if web_transport == "playwright":
             try:
-                checks["web"] = PlaywrightChatGPTTransport(self.config.web, dry_run=bool(self.config.web.get("dry_run", True))).probe()
+                web_check = PlaywrightChatGPTTransport(self.config.web, dry_run=bool(self.config.web.get("dry_run", True))).probe()
             except Exception as exc:
-                checks["web"] = {"status": "YELLOW", "reason": str(exc)}
+                web_check = {"status": "YELLOW", "scope": EXECUTABLE_PROBE_SCOPE, "reason": str(exc)}
+            web_check["adapter_compatibility"] = "YELLOW"
+            web_check["adapter_compatibility_reason"] = (
+                f"{web_check['scope']} result only; live selector, delivery, and exact-ack canaries required by "
+                f"{LIVE_CANARY_RUNBOOK_DOC}"
+            )
+            checks["web"] = web_check
         else:
-            checks["web"] = {"status": "GREEN", "transport": "spool"}
+            checks["web"] = {"status": "GREEN", "scope": DETERMINISTIC_LOCAL_SCOPE, "transport": "spool"}
         overall = "RED" if any(v.get("status") == "RED" for v in checks.values()) else (
             "YELLOW" if any(v.get("status") == "YELLOW" for v in checks.values()) else "GREEN"
         )
-        return {"schema": "web-bridge-doctor/v1", "overall": overall, "checks": checks, "generated_at": utcnow()}
+        return {
+            "schema": "web-bridge-doctor/v1",
+            "overall": overall,
+            "overall_scope": EXECUTABLE_PROBE_SCOPE,
+            "real_adapter_compatibility": {
+                "status": "YELLOW",
+                "scope": REAL_ADAPTER_COMPATIBILITY_SCOPE,
+                "authority": COMPATIBILITY_AUTHORITY_DOC,
+                "promotion_evidence": LIVE_CANARY_RUNBOOK_DOC,
+                "reason": (
+                    "Doctor performs local executable-presence, version, and configuration probes only. "
+                    f"An {EXECUTABLE_PROBE_SCOPE} GREEN check is never {REAL_ADAPTER_COMPATIBILITY_SCOPE} GREEN and "
+                    "does not certify live authenticated execution, output semantics, worktree containment, timeout "
+                    "behavior, or session continuity."
+                ),
+            },
+            "checks": checks,
+            "generated_at": utcnow(),
+        }
 
 
 class Coordinator:

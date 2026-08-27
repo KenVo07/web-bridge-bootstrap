@@ -68,6 +68,42 @@ def materialized_bytes(root: Path) -> bytes:
     return b"".join(path.read_bytes() for path in parts)
 
 
+DEFECTIVE_BASELINE_HEAD = "676f1a6347152140df59b742662f42e040e06f12"
+DEFECTIVE_BASELINE_BRANCH = "factory/pro-v3-1-20260827"
+HANDOFF_DOCS = (
+    "README.md",
+    "docs/FLASH_LOCAL_OWNER_PROMPT.md",
+    "docs/LIVE_CANARY_RUNBOOK.md",
+    "docs/COMPATIBILITY_AUTHORITY.md",
+    "docs/FAILURE_RECOVERY_MATRIX.md",
+    "factory/ACCEPTANCE_MATRIX.md",
+    "factory/RELEASE_DURABLE_HANDOFF.md",
+)
+SOURCE_ACQUISITION_VERBS = ("git checkout", "git fetch", "git clone", "git switch", "git reset")
+
+
+def stale_handoff_identity(root: Path) -> list[str]:
+    """Find handoff lines that would send a local owner to the defective V3.1 baseline.
+
+    Naming the defective baseline as forensic context is required, so prose that merely
+    mentions it is not a defect. What is a defect is a runnable instruction that acquires
+    it as qualification source. Only lines that *begin* with a source-acquisition verb --
+    a copy-pasteable command, not a sentence containing one -- are flagged.
+    """
+    hits: list[str] = []
+    for rel in HANDOFF_DOCS:
+        path = root / rel
+        if not path.is_file():
+            continue
+        for lineno, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            line = raw.strip().removeprefix("$ ").strip()
+            acquires = any(line.startswith(verb) for verb in SOURCE_ACQUISITION_VERBS)
+            targets_defect = DEFECTIVE_BASELINE_BRANCH in line or DEFECTIVE_BASELINE_HEAD in line
+            if acquires and targets_defect:
+                hits.append(f"{rel}:{lineno}: {line}")
+    return hits
+
+
 def static_audit(root: Path) -> dict[str, Any]:
     runtime = root / "web_bridge.py"
     data = runtime.read_bytes()
@@ -112,8 +148,12 @@ def static_audit(root: Path) -> dict[str, Any]:
         "PlaywrightChatGPTTransport",
         "StatePackage",
         "PrebuiltPackage",
+        "EXECUTABLE_PROBE",
+        "REAL_ADAPTER_COMPATIBILITY",
+        "adapter_compatibility",
     ]
     absent_snippets = [needle for needle in required_snippets if needle not in text]
+    stale_source_identity = stale_handoff_identity(root)
     schemas: dict[str, Any] = {}
     schema_errors: list[str] = []
     for path in sorted((root / "schemas").glob("*.json")):
@@ -127,10 +167,11 @@ def static_audit(root: Path) -> dict[str, Any]:
         "build_state_package", "build_prebuilt_package", "doctor",
     }
     return {
-        "status": "PASS" if not (missing or forbidden_hits or absent_snippets or schema_errors or data != expected or command_actions != expected_actions) else "FAIL",
+        "status": "PASS" if not (missing or forbidden_hits or absent_snippets or schema_errors or stale_source_identity or data != expected or command_actions != expected_actions) else "FAIL",
         "materialized_sha256": hashlib.sha256(data).hexdigest(),
         "parts_sha256": hashlib.sha256(expected).hexdigest(),
         "byte_exact_materialization": data == expected,
+        "stale_handoff_source_identity": stale_source_identity,
         "missing_files": missing,
         "forbidden_hits": forbidden_hits,
         "absent_required_snippets": absent_snippets,

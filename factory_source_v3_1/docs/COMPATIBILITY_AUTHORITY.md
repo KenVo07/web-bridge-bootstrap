@@ -15,9 +15,16 @@ A lower authority may not silently override a higher one. An observed provider c
 
 ## 2. Status definitions
 
+Two scopes exist and are never interchangeable:
+
+- `EXECUTABLE_PROBE` — the executable or module is present and answered (for example `--version` exiting `0`, or `import playwright` succeeding). This is a local presence/version fact.
+- `REAL_ADAPTER_COMPATIBILITY` — the adapter's actual behavior on this host is qualified by recorded canary evidence.
+
+`EXECUTABLE_PROBE=GREEN` is **not** `REAL_ADAPTER_COMPATIBILITY=GREEN`. Doctor emits only the former and always reports `adapter_compatibility: YELLOW`; a seam is promoted solely by the evidence in §8, recorded in `COMPATIBILITY_DECISIONS.md`.
+
 ### GREEN
 
-The deterministic source gate passes and the exact target version/host behavior has a recorded successful probe or canary. Evidence includes argv/selector identity, version, timestamps, exit/result behavior, and relevant hashes.
+The deterministic source gate passes **and** the exact target version/host behavior has recorded successful **canary** evidence for the scope being claimed. For `REAL_ADAPTER_COMPATIBILITY` that means the full disposable no-op canary of §6 (or the live outbound canary of §7), not a presence or version probe. Evidence includes argv/selector identity, version, timestamps, exit/result behavior, containment proof, and relevant hashes.
 
 ### YELLOW
 
@@ -87,6 +94,12 @@ Do not implement any of the following locally without explicit architecture revi
 Status: YELLOW or NOT_INSTALLED.
 
 Action: correct only the machine-local executable/probe path; record package source. Do not add shell discovery wrappers.
+
+### Probe executable present and exits zero
+
+Status: `EXECUTABLE_PROBE=GREEN`; `REAL_ADAPTER_COMPATIBILITY=YELLOW`.
+
+Action: treat this as presence and version evidence only. Run the disposable no-op canary and record authenticated execution outcome, marker bytes, worktree containment, exit code, Git diff, and timeout/nonzero behavior before any promotion. Do not enable the adapter for real work, and do not report the seam GREEN on the strength of the probe or of a GREEN Doctor `overall`.
 
 ### Version/flag mismatch with direct argv support
 

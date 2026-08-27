@@ -42,6 +42,14 @@ RESULT_END = "<<<END_WEB_BRIDGE_RESULT_V1>>>"
 UTC = dt.timezone.utc
 ACTIVE_TASK_STATES = ("PREPARED", "RUNNING", "AMBIGUOUS")
 TERMINAL_TASK_STATES = ("SUCCEEDED", "FAILED", "CANCELLED")
+# Doctor reports local diagnostics only. An executable-presence/version probe is a
+# strictly weaker claim than qualified compatibility of the real adapter, which needs
+# recorded target-host canary evidence. The two scopes are never conflated.
+EXECUTABLE_PROBE_SCOPE = "EXECUTABLE_PROBE"
+REAL_ADAPTER_COMPATIBILITY_SCOPE = "REAL_ADAPTER_COMPATIBILITY"
+DETERMINISTIC_LOCAL_SCOPE = "DETERMINISTIC_LOCAL_TRANSPORT"
+COMPATIBILITY_AUTHORITY_DOC = "docs/COMPATIBILITY_AUTHORITY.md"
+LIVE_CANARY_RUNBOOK_DOC = "docs/LIVE_CANARY_RUNBOOK.md"
 ALLOWED_ACTIONS = {
     "run_argv",
     "run_agent",

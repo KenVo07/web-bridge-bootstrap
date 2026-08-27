@@ -1,10 +1,13 @@
-# Gemini Flash Local-Owner Execution Prompt — Web Bridge Bootstrap V3.1
+# Local-Owner Execution Prompt — Web Bridge Bootstrap V3.1.1
 
-You are the **local implementation and compatibility owner**, not the product architect. Work only from the canonical factory source on:
+You are the **local implementation and compatibility owner**, not the product architect. Work only from the remediated factory source on:
 
 - Repository: `KenVo07/web-bridge-bootstrap`
-- Branch: `factory/pro-v3-1-20260827`
+- Remediation branch: `factory/remediation-v3-1-1-20260827`
 - Source root: `factory_source_v3_1/`
+- Required factory version: `3.1.1`
+
+**Forbidden qualification source.** `factory/pro-v3-1-20260827` and its head `676f1a6347152140df59b742662f42e040e06f12` are the defective immutable V3.1 baseline. They are preserved as forensic evidence only. Never fetch, check out, or qualify them as the source of record. Qualifying that tree would certify the exact defects V3.1.1 corrected.
 
 Do not modify or merge `main`. Do not create a PR unless the operator separately authorizes it. Do not import V1/V2 source or reconstruct missing behavior from historical prose.
 
@@ -27,17 +30,34 @@ If a requested local change conflicts with any invariant, stop that change and r
 
 ## 2. Establish source identity before touching the host
 
+Source identity is established by exact commit identity, not by a branch name. A branch is only a pointer and may move; the recorded HEAD/tree is the authority.
+
 Run from a fresh clone or a clean disposable worktree:
 
 ```bash
-git fetch origin factory/pro-v3-1-20260827
-git checkout --detach origin/factory/pro-v3-1-20260827
+git fetch origin factory/remediation-v3-1-1-20260827
+git checkout --detach FETCH_HEAD
 git rev-parse HEAD
 git rev-parse 'HEAD^{tree}'
 git status --porcelain=v1 --untracked-files=all
 ```
 
-Record the output in `local_evidence/SOURCE_IDENTITY.json`. The worktree must be clean. Do not continue if the branch cannot be fetched or the source identity cannot be recorded.
+Then refuse to continue unless every check below holds:
+
+```bash
+# 1. The defective V3.1 baseline must not be the qualification source.
+test "$(git rev-parse HEAD)" != "676f1a6347152140df59b742662f42e040e06f12" || exit 1
+
+# 2. The remediation must be an ancestor of, or equal to, the checked-out source.
+git merge-base --is-ancestor 676f1a6347152140df59b742662f42e040e06f12 HEAD || exit 1
+
+# 3. The V3.1.1 factory contracts must be present in this tree.
+test -f factory_source_v3_1/factory/ACCEPTANCE_MATRIX.md || exit 1
+test -f factory_source_v3_1/factory/RELEASE_DURABLE_HANDOFF.md || exit 1
+grep -q '"factory_version": "3.1.1"' factory_source_v3_1/verify_factory.py || exit 1
+```
+
+Record HEAD, tree, branch, and the outcome of each check in `local_evidence/SOURCE_IDENTITY.json`. The worktree must be clean. Do not continue if the branch cannot be fetched, any check above fails, or the source identity cannot be recorded.
 
 ## 3. Run the factory gates without modification
 
@@ -90,6 +110,20 @@ Classification rules:
 - **RED**: invariant violation, corrupt state/artifact, failed factory gate, unsafe branch/path/environment, unbounded provider behavior, or ambiguous effect requiring evidence.
 
 A YELLOW seam does not authorize guessing. Follow the corresponding decision tree below.
+
+### Doctor status scope
+
+Doctor reports **two different kinds of claim**, and they must never be conflated:
+
+| Scope in `DOCTOR.json` | What a GREEN value means | What it does **not** mean |
+| --- | --- | --- |
+| `EXECUTABLE_PROBE` | The configured executable exists on `PATH`, ran with `shell=False`, and exited `0` (typically a `--version` probe). For the Playwright seam it means only that the module imported. | Nothing about authentication, output semantics, worktree containment, timeout behavior, or session continuity. |
+| `DETERMINISTIC_LOCAL_TRANSPORT` | A locally owned, test-covered facility (Python, state dir, SQLite, spool transport) is usable. | Nothing about any remote provider. |
+| `REAL_ADAPTER_COMPATIBILITY` | Reserved for recorded live-canary evidence. | — |
+
+Every `agent:<name>` and Playwright `web` check therefore carries an explicit `adapter_compatibility` field. **Doctor always reports that field as `YELLOW`.** Doctor cannot emit `REAL_ADAPTER_COMPATIBILITY=GREEN`; only the recorded canary evidence required by `docs/COMPATIBILITY_AUTHORITY.md` §6–§8 promotes a seam, and that promotion is recorded in `COMPATIBILITY_DECISIONS.md`, never inferred from Doctor.
+
+Consequently `overall: "GREEN"` in `DOCTOR.json` is an `EXECUTABLE_PROBE`-scoped statement (the report also carries `overall_scope`). It is not local release readiness and must never be reported as adapter compatibility.
 
 ## 6. Codex and AGY compatibility probes
 

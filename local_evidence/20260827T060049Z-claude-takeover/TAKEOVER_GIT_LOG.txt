@@ -1,0 +1,15 @@
+77192ce (HEAD -> factory/remediation-v3-1-1-20260827, origin/factory/remediation-v3-1-1-20260827) docs: seal the V3.1.1 factory contracts
+efce454 chore: identify the adjudicated V3.1.1 release
+63a7e71 fix: preserve launch and semantic identity invariants
+676f1a6 (origin/factory/pro-v3-1-20260827, implementation/flash-v3-1-20260827) factory(phase-e): Flash-ready compatibility and canary handoff
+b48ab95 factory(phase-e): add explicit failure and recovery matrix
+cb54c29 factory(phase-e): define compatibility authority and escalation rules
+f40cb64 factory(phase-e): add bounded live canary and recovery runbook
+3087a8f factory(phase-e): add complete Flash local-owner prompt
+06e906e factory(phase-d): failure tests red-team and remediation
+d48b820 factory(phase-d): add clean-copy factory verifier
+34c2b1f factory(phase-d): add standalone adversarial red-team
+f6faa6f factory(phase-d): add unit integration failure and replay suite
+32699f0 factory(checkpoint): record Phase C cumulative source
+8b42aa1 factory(phase-c): add PrebuiltPackage schema
+7bff84b factory(phase-c): add StatePackage schema

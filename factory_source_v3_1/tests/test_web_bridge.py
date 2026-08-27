@@ -420,6 +420,58 @@ class CoordinatorTests(unittest.TestCase):
         with self.assertRaises(wb.StateError):
             self.coordinator.dispatch_text(bad.framed())
 
+    def test_failed_git_preconditions_leave_no_task_or_effect(self) -> None:
+        """Every precondition class rejects *before* acceptance, durably creating nothing.
+
+        `docs/FAILURE_RECOVERY_MATRIX.md` requires "No task/effect" for a failed
+        HEAD/tree/branch/cleanliness precondition. Raising is not sufficient: a durable
+        task or effect row would consume the idempotency key and the one-active-task slot.
+        """
+        head = git(self.root, "rev-parse", "HEAD")
+        tree = git(self.root, "rev-parse", "HEAD^{tree}")
+        (self.root / "dirty.txt").write_text("uncommitted\n", encoding="utf-8")
+        cases = {
+            "expected_head": {"expected_head": "0" * 40},
+            "expected_tree": {"expected_tree": "1" * 40},
+            "expected_branch": {"expected_branch": "no/such/branch"},
+            "require_clean": {"expected_head": head, "require_clean": True},
+        }
+        for index, (name, preconditions) in enumerate(sorted(cases.items())):
+            with self.subTest(precondition=name):
+                bad = command(
+                    command_id=f"cmd-pre-{index}",
+                    idempotency_key=f"idem-pre-{index}",
+                    action="git_status",
+                    payload={},
+                    preconditions=preconditions,
+                )
+                with self.assertRaises(wb.StateError):
+                    self.coordinator.dispatch_text(bad.framed())
+                store = self.coordinator.store
+                self.assertEqual(
+                    store.connection.execute("SELECT count(*) FROM tasks").fetchone()[0], 0,
+                    f"{name}: a task row was durably created despite a failed precondition",
+                )
+                self.assertEqual(
+                    store.connection.execute("SELECT count(*) FROM effects").fetchone()[0], 0,
+                    f"{name}: an effect row was durably created despite a failed precondition",
+                )
+                self.assertEqual(
+                    sorted(p.name for p in self.coordinator.effects_dir.iterdir()), [],
+                    f"{name}: an effect request directory was created despite a failed precondition",
+                )
+        # The same intent still succeeds once every precondition genuinely holds.
+        (self.root / "dirty.txt").unlink()
+        good = command(
+            command_id="cmd-pre-ok",
+            idempotency_key="idem-pre-ok",
+            action="git_status",
+            payload={},
+            preconditions={"expected_head": head, "expected_tree": tree,
+                           "expected_branch": "factory/test", "require_clean": True},
+        )
+        self.assertTrue(self.coordinator.dispatch_text(good.framed())["accepted"])
+
     def test_mutation_requires_checkpoint_branch(self) -> None:
         git(self.root, "checkout", "-b", "other")
         with self.assertRaises(wb.SecurityError):
@@ -620,6 +672,52 @@ class EffectAdapterDoctorTests(unittest.TestCase):
             self.assertEqual(result.status, "SUCCEEDED")
             output = wb.ArtifactStore(state / "artifacts").get_bytes(result.stdout_artifact).decode()
             self.assertEqual(output, "agent:hello")
+
+    def test_doctor_probe_green_is_not_real_adapter_compatibility_green(self) -> None:
+        """A successful executable probe must never read as adapter certification."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "project"
+            root.mkdir()
+            # A probe that certainly exists and certainly exits 0.
+            adapters = {"fake": {"argv": [sys.executable, "{prompt_file}", "{output_file}"],
+                                 "probe": [sys.executable, "-c", "pass"]}}
+            cfg = config_for(Path(td), root, adapters=adapters)
+            report = wb.Doctor(cfg).run()
+
+            probe = report["checks"]["agent:fake"]
+            self.assertEqual(probe["status"], "GREEN")
+            self.assertEqual(probe["exit_code"], 0)
+            # ...but the claim is explicitly scoped, and compatibility stays YELLOW.
+            self.assertEqual(probe["scope"], wb.EXECUTABLE_PROBE_SCOPE)
+            self.assertEqual(probe["adapter_compatibility"], "YELLOW")
+            self.assertIn(wb.REAL_ADAPTER_COMPATIBILITY_SCOPE, probe["adapter_compatibility_reason"])
+
+            # Doctor can never emit REAL_ADAPTER_COMPATIBILITY GREEN, even when every
+            # local probe is GREEN and the overall roll-up is therefore GREEN.
+            self.assertEqual(report["overall_scope"], wb.EXECUTABLE_PROBE_SCOPE)
+            self.assertEqual(report["real_adapter_compatibility"]["status"], "YELLOW")
+            self.assertEqual(
+                report["real_adapter_compatibility"]["scope"], wb.REAL_ADAPTER_COMPATIBILITY_SCOPE
+            )
+            # Every check states the scope of its own status.
+            for name, check in report["checks"].items():
+                self.assertIn("scope", check, f"{name} reports a status without a scope")
+
+    def test_doctor_playwright_seam_reports_probe_scope_only(self) -> None:
+        """Importing Playwright is not evidence that the live browser seam works."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "project"
+            root.mkdir()
+            cfg = config_for(Path(td), root)
+            cfg.web.update({
+                "transport": "playwright", "dry_run": False,
+                "user_data_dir": str(Path(td) / "profile"),
+                "conversation_url": "https://chatgpt.example.invalid/c/disposable",
+                "composer_selector": "#composer", "send_selector": "#send",
+            })
+            web = wb.Doctor(cfg).run()["checks"]["web"]
+            self.assertEqual(web["scope"], wb.EXECUTABLE_PROBE_SCOPE)
+            self.assertEqual(web["adapter_compatibility"], "YELLOW")
 
     def test_doctor_and_schema_export_are_machine_readable(self) -> None:
         with tempfile.TemporaryDirectory() as td:

@@ -1,0 +1,32 @@
+{
+  "schema": "web-bridge-cdp-dryrun-no-send/v1",
+  "observed_at": "2026-08-27T09:12:32.427Z",
+  "cdp_endpoint": "http://127.0.0.1:9222",
+  "marker": "WEB_BRIDGE_DRYRUN_20260827T091200Z_NO_SEND",
+  "url_before": "https://chatgpt.com/",
+  "url_after": "https://chatgpt.com/",
+  "scope_counts": {
+    "visible_main": 1,
+    "visible_form": 1,
+    "composer": 1,
+    "send_testid_with_draft": 1,
+    "send_aria_with_draft": 0
+  },
+  "selected_send_attributes": {
+    "tag": "button",
+    "type": null,
+    "aria_label": "Send prompt",
+    "data_testid": "send-button",
+    "visible": true
+  },
+  "turns_before": 0,
+  "turns_after": 0,
+  "marker_turn_count": 0,
+  "composer_cleared": true,
+  "send_clicked": false,
+  "message_sent": false,
+  "browser_closed_or_relaunched": false,
+  "acknowledgement_inferred_from_ui": false,
+  "browser_storage_read": false,
+  "cookies_read_or_copied": false
+}

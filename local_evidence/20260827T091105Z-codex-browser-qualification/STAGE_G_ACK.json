@@ -1,0 +1,48 @@
+{
+  "schema": "web-bridge-stage-g-ack/v1",
+  "observed_at": "2026-08-27T09:16:09.886242Z",
+  "message_id": "msg-101a18b10c654aaf996c41c281fbf4e7",
+  "ack_token_sha256": "93a210caf58588e9c75eafabeec7a998289ffa0d1a06133d8ea85b1147714609",
+  "before_mark_sent": {
+    "message_id": "msg-101a18b10c654aaf996c41c281fbf4e7",
+    "state": "PENDING",
+    "attempts": 0,
+    "sent_at": null,
+    "acked_at": null
+  },
+  "after_provider_ui_without_ack": {
+    "message_id": "msg-101a18b10c654aaf996c41c281fbf4e7",
+    "state": "SENT",
+    "attempts": 1,
+    "sent_at": "2026-08-27T09:16:09.861935Z",
+    "acked_at": null
+  },
+  "forged_token_sha256": "4868bd45e276bf3f28fa0e532cddf2d212a4580d907def3142484ab8973739d3",
+  "forged_accepted": false,
+  "after_forged": {
+    "message_id": "msg-101a18b10c654aaf996c41c281fbf4e7",
+    "state": "SENT",
+    "attempts": 1,
+    "sent_at": "2026-08-27T09:16:09.861935Z",
+    "acked_at": null
+  },
+  "exact_accepted": true,
+  "after_exact": {
+    "message_id": "msg-101a18b10c654aaf996c41c281fbf4e7",
+    "state": "ACKED",
+    "attempts": 1,
+    "sent_at": "2026-08-27T09:16:09.861935Z",
+    "acked_at": "2026-08-27T09:16:09.880736Z"
+  },
+  "exact_repeated_idempotent": true,
+  "after_exact_repeat": {
+    "message_id": "msg-101a18b10c654aaf996c41c281fbf4e7",
+    "state": "ACKED",
+    "attempts": 1,
+    "sent_at": "2026-08-27T09:16:09.861935Z",
+    "acked_at": "2026-08-27T09:16:09.880736Z"
+  },
+  "sent_not_inferred_acked": true,
+  "forged_did_not_advance": true,
+  "exact_advanced_to_acked": true
+}

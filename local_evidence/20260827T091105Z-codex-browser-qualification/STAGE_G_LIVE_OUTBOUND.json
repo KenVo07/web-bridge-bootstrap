@@ -1,0 +1,34 @@
+{
+  "schema": "web-bridge-cdp-live-outbound/v1",
+  "observed_at": "2026-08-27T09:15:23.513Z",
+  "clicked_at": "2026-08-27T09:15:22.255Z",
+  "cdp_endpoint": "http://127.0.0.1:9222",
+  "url_before": "https://chatgpt.com/",
+  "url_after": "https://chatgpt.com/c/WEB:b752e281-3e6b-4d90-a895-a9c3421483da",
+  "message_id": "msg-101a18b10c654aaf996c41c281fbf4e7",
+  "payload_message_id": "msg-101a18b10c654aaf996c41c281fbf4e7",
+  "marker": "WEB_BRIDGE_STAGE_G_20260827T091400Z_7E4F9C",
+  "framed_result_sha256": "bfa680298c89b94c97d9de3f6ef1c751a0b87395f7c624c32affcb0f009b1bbd",
+  "scope_counts": {
+    "chatgpt_pages": 1,
+    "visible_main": 1,
+    "visible_form": 1,
+    "composer": 1,
+    "send_before_click": 1
+  },
+  "turns_before": 0,
+  "turns_after": 2,
+  "marker_turn_count": 1,
+  "marker_turn_attributes": {
+    "tag": "section",
+    "data_testid": "conversation-turn-1",
+    "role": null,
+    "visible": true
+  },
+  "send_clicks": 1,
+  "provider_ui_delivery_observed": true,
+  "browser_closed_or_relaunched": false,
+  "acknowledgement_inferred_from_ui": false,
+  "browser_storage_read": false,
+  "cookies_read_or_copied": false
+}

@@ -1,0 +1,48 @@
+{
+  "schema": "web-bridge-stage-g-final-state/v1",
+  "database_path": "/tmp/web-bridge-stage-g-svbb7odJ/state/bridge.sqlite3",
+  "database_sha256": "41936609443b5f698a67da2e0941cfbdebccbe5b8de28d3d5548a58e3943860e",
+  "sqlite_integrity_check": "ok",
+  "counts": {
+    "tasks": 1,
+    "effects": 1,
+    "outbox": 1,
+    "ambiguous_tasks": 0,
+    "ambiguous_effects": 0
+  },
+  "outbox": {
+    "message_id": "msg-101a18b10c654aaf996c41c281fbf4e7",
+    "state": "ACKED",
+    "attempts": 1,
+    "ack_token_sha256": "93a210caf58588e9c75eafabeec7a998289ffa0d1a06133d8ea85b1147714609",
+    "sent_at": "2026-08-27T09:16:09.861935Z",
+    "acked_at": "2026-08-27T09:16:09.880736Z"
+  },
+  "conversation": {
+    "conversation_id": "stage-g-conversation-20260827T091400Z",
+    "logical_key": "stage-g-conversation-20260827T091400Z",
+    "physical_locator": "https://chatgpt.com/c/6a90002a-c910-83ec-a21c-e4b7e1d445a8",
+    "generation": 2,
+    "status": "ACTIVE"
+  },
+  "transport_sessions": [
+    {
+      "provider": "playwright-cdp",
+      "physical_locator": "https://chatgpt.com/c/WEB:b752e281-3e6b-4d90-a895-a9c3421483da",
+      "generation": 1,
+      "status": "REPLACED"
+    },
+    {
+      "provider": "playwright-cdp",
+      "physical_locator": "https://chatgpt.com/c/6a90002a-c910-83ec-a21c-e4b7e1d445a8",
+      "generation": 2,
+      "status": "ACTIVE"
+    }
+  ],
+  "project": {
+    "branch": "canary/stage-g-browser",
+    "head": "fd423b10cfeae3780a9e1ad4fc76265451942165",
+    "tree": "718d531ffb7eeab54ac3baddf1873cc3ac58a4a0",
+    "status": []
+  }
+}

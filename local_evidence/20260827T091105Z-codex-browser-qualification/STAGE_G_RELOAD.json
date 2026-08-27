@@ -1,0 +1,29 @@
+{
+  "schema": "web-bridge-cdp-reload-no-duplicate/v1",
+  "observed_at": "2026-08-27T09:19:21.831Z",
+  "cdp_endpoint": "http://127.0.0.1:9222",
+  "message_id": "msg-101a18b10c654aaf996c41c281fbf4e7",
+  "marker": "WEB_BRIDGE_STAGE_G_20260827T091400Z_7E4F9C",
+  "before_reload": {
+    "url": "https://chatgpt.com/c/6a90002a-c910-83ec-a21c-e4b7e1d445a8",
+    "initial_delivery_url": "https://chatgpt.com/c/WEB:b752e281-3e6b-4d90-a895-a9c3421483da",
+    "provider_locator_replaced": true,
+    "turns": 2,
+    "marker_turns": 1
+  },
+  "after_reload": {
+    "url": "https://chatgpt.com/c/6a90002a-c910-83ec-a21c-e4b7e1d445a8",
+    "visible_main": 1,
+    "visible_form": 1,
+    "composer": 1,
+    "turns": 2,
+    "marker_turns": 1
+  },
+  "url_retained_across_explicit_reload": true,
+  "marker_retained_once": true,
+  "send_clicks": 0,
+  "browser_closed_or_relaunched": false,
+  "acknowledgement_inferred_from_ui": false,
+  "browser_storage_read": false,
+  "cookies_read_or_copied": false
+}

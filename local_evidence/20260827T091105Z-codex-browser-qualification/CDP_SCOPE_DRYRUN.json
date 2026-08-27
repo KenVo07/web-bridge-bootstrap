@@ -1,0 +1,78 @@
+{
+  "schema": "web-bridge-cdp-scope-probe/v1",
+  "observed_at": "2026-08-27T09:11:44.453Z",
+  "cdp_endpoint": "http://127.0.0.1:9222",
+  "browser_version": "146.0.7680.80",
+  "context_count": 1,
+  "chatgpt_page_count": 1,
+  "observed_url": "https://chatgpt.com/",
+  "title": "ChatGPT",
+  "selectors": {
+    "visible_main": {
+      "count": 1,
+      "items": [
+        {
+          "tag": "main",
+          "id": "main",
+          "role": null,
+          "type": null,
+          "name": null,
+          "placeholder": null,
+          "aria_label": null,
+          "data_testid": null,
+          "contenteditable": null,
+          "visible": true
+        }
+      ]
+    },
+    "visible_form": {
+      "count": 1,
+      "items": [
+        {
+          "tag": "form",
+          "id": null,
+          "role": null,
+          "type": null,
+          "name": null,
+          "placeholder": null,
+          "aria_label": null,
+          "data_testid": null,
+          "contenteditable": null,
+          "visible": true
+        }
+      ]
+    },
+    "scoped_composer": {
+      "count": 1,
+      "items": [
+        {
+          "tag": "div",
+          "id": "prompt-textarea",
+          "role": "textbox",
+          "type": null,
+          "name": null,
+          "placeholder": null,
+          "aria_label": "Chat with ChatGPT",
+          "data_testid": null,
+          "contenteditable": "true",
+          "visible": true
+        }
+      ]
+    },
+    "scoped_send": {
+      "count": 0,
+      "items": []
+    },
+    "scoped_turns": {
+      "count": 0,
+      "items": []
+    }
+  },
+  "dry_run": true,
+  "composer_modified": false,
+  "send_clicked": false,
+  "browser_closed_or_relaunched": false,
+  "acknowledgement_inferred_from_ui": false,
+  "browser_storage_read": false,
+  "cookies_read_or_copied": false
+}

@@ -1,0 +1,48 @@
+{
+  "schema": "web-bridge-stage-g-page-replacement/v1",
+  "observed_at": "2026-08-27T09:20:01.000462Z",
+  "conversation_id": "stage-g-conversation-20260827T091400Z",
+  "initial_delivery_url": "https://chatgpt.com/c/WEB:b752e281-3e6b-4d90-a895-a9c3421483da",
+  "canonical_url_after_reload": "https://chatgpt.com/c/6a90002a-c910-83ec-a21c-e4b7e1d445a8",
+  "before_reload": {
+    "observed_at": "2026-08-27T09:17:03.776360Z",
+    "counts_before": {
+      "tasks": 1,
+      "effects": 1,
+      "outbox": 1,
+      "pending_or_sent_outbox": 0
+    },
+    "conversation_before": {
+      "conversation_id": "stage-g-conversation-20260827T091400Z",
+      "logical_key": "stage-g-conversation-20260827T091400Z",
+      "physical_locator": null,
+      "generation": 0,
+      "status": "ACTIVE"
+    },
+    "session_id": "session-df56b02442444741b11975d18cfd0478",
+    "conversation_after_rotation": {
+      "conversation_id": "stage-g-conversation-20260827T091400Z",
+      "logical_key": "stage-g-conversation-20260827T091400Z",
+      "physical_locator": "https://chatgpt.com/c/WEB:b752e281-3e6b-4d90-a895-a9c3421483da",
+      "generation": 1,
+      "status": "ACTIVE"
+    }
+  },
+  "after_reload_session_id": "session-c478265fea9b480cbffdfb21aff9ff49",
+  "conversation_after_reload": {
+    "conversation_id": "stage-g-conversation-20260827T091400Z",
+    "logical_key": "stage-g-conversation-20260827T091400Z",
+    "physical_locator": "https://chatgpt.com/c/6a90002a-c910-83ec-a21c-e4b7e1d445a8",
+    "generation": 2,
+    "status": "ACTIVE"
+  },
+  "counts_after_reload": {
+    "tasks": 1,
+    "effects": 1,
+    "outbox": 1,
+    "pending_or_sent_outbox": 0
+  },
+  "logical_conversation_retained": true,
+  "no_duplicate_local_effect": true,
+  "no_redelivery_after_ack": true
+}

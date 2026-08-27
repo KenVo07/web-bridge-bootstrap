@@ -1,0 +1,41 @@
+=== F1. Crash after durable PREPARED, before launch claim ===
+  F1     PASS  decision=SAFE_NOT_STARTED task=PREPARED launches=1 second=[]
+=== F2. Crash after LAUNCHING authorization, before started receipt ===
+   effect after claim: LAUNCHING | task: RUNNING
+  F2     PASS  decision=AMBIGUOUS_LAUNCH_GAP task=AMBIGUOUS replay=[] marker=False
+=== F5. Terminal result written before DB ingestion (exactly once) ===
+  F5     PASS  first=INGESTED outbox_after_1=1 outbox_after_2=1 second=[]
+=== F7. Outbox committed, crash before delivery -> redeliver same message id, no rerun ===
+  F7     PASS  delivered=['msg-72dc9ec8241f47abae071fb55a5004fe'] redeliver=['msg-72dc9ec8241f47abae071fb55a5004fe'] files=['msg-72dc9ec8241f47abae071fb55a5004fe.txt'] effects=1
+=== F8. SENT before ack -> stays SENT until exact token ===
+  F8     PASS  initial=SENT forged=False->SENT exact=True->ACKED
+=== F6/F9. Page replacement -> same logical conversation, no duplicate task/effect ===
+  F9     PASS  conv=f-conv gen 0->1 tasks=1 effects=1
+
+{
+  "F1": {
+    "detail": "decision=SAFE_NOT_STARTED task=PREPARED launches=1 second=[]",
+    "pass": true
+  },
+  "F2": {
+    "detail": "decision=AMBIGUOUS_LAUNCH_GAP task=AMBIGUOUS replay=[] marker=False",
+    "pass": true
+  },
+  "F5": {
+    "detail": "first=INGESTED outbox_after_1=1 outbox_after_2=1 second=[]",
+    "pass": true
+  },
+  "F7": {
+    "detail": "delivered=['msg-72dc9ec8241f47abae071fb55a5004fe'] redeliver=['msg-72dc9ec8241f47abae071fb55a5004fe'] files=['msg-72dc9ec8241f47abae071fb55a5004fe.txt'] effects=1",
+    "pass": true
+  },
+  "F8": {
+    "detail": "initial=SENT forged=False->SENT exact=True->ACKED",
+    "pass": true
+  },
+  "F9": {
+    "detail": "conv=f-conv gen 0->1 tasks=1 effects=1",
+    "pass": true
+  }
+}
+CRASH_RECOVERY_CANARIES=PASS

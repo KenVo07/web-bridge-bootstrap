@@ -1,0 +1,39 @@
+{
+  "adapter": "codex-plus",
+  "cwd_containment_ok": true,
+  "effect_status": "FAILED",
+  "elapsed_seconds": 14.7,
+  "error": {
+    "code": "PROCESS_EXIT",
+    "message": "process exited 1"
+  },
+  "exact_argv": [
+    "/home/khoa/.local/bin/codex-plus",
+    "exec",
+    "--cd",
+    "/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/agents/codex-plus/project",
+    "--output-last-message",
+    "/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/agents/codex-plus/state/effects/effect-codex-plus-canary/agent/output.txt",
+    "--sandbox",
+    "workspace-write",
+    "--skip-git-repo-check",
+    "Read the file at /tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/agents/codex-plus/state/effects/effect-codex-plus-canary/agent/prompt.md and follow its instructions exactly. Do nothing else."
+  ],
+  "executable": "/home/khoa/.local/bin/codex-plus",
+  "exit_code": 1,
+  "git_branch_after": "canary/qualification",
+  "git_branch_before": "canary/qualification",
+  "git_diff_empty": true,
+  "git_head_unchanged": true,
+  "git_status_after": [],
+  "home_dir_entries_unchanged": true,
+  "marker": "canary-codex-plus-062348",
+  "marker_bytes": null,
+  "marker_bytes_exact": false,
+  "marker_file_created": false,
+  "no_write_outside_worktree": true,
+  "output_file_written": false,
+  "output_text": null,
+  "protected_branch_touched": false,
+  "timeout_seconds": 360
+}

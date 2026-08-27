@@ -1,0 +1,16 @@
+{
+  "schema": "web-bridge-source-identity/v1",
+  "repository": "KenVo07/web-bridge-bootstrap",
+  "qualification_branch": "implementation/claude-v3-1-1-20260827",
+  "head": "5f7a4c7b8a476ec822729a6920df3ff021ef7270",
+  "tree": "e91fe81cc837d8774109e90e12d2c5a5fa28e76b",
+  "remediation_branch": "factory/remediation-v3-1-1-20260827",
+  "defective_baseline_head": "676f1a6347152140df59b742662f42e040e06f12",
+  "head_is_defective_baseline": false,
+  "defective_baseline_is_ancestor": true,
+  "acceptance_matrix_present": true,
+  "durable_handoff_present": true,
+  "factory_version_3_1_1": true,
+  "worktree_clean_at_seal": true,
+  "recorded_at": "2026-08-27T06:39:06Z"
+}

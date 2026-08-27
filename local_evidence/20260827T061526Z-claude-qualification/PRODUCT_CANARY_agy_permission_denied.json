@@ -1,0 +1,67 @@
+1. prose-wrapped frame -> {'accepted': 0, 'rejected': ['CONTRACT_ERROR']}
+2. framed command accepted -> True launched: [{'effect_key': 'effect-44983e036845c4fbfad1d7a0ab1c564b4a4ce6142e34a511', 'pid': 1069906}]
+3a. launch receipt settled -> {'started_receipt': True, 'result_present': False, 'waited_s': 0.1}
+3. real agent -> {'task_state': 'SUCCEEDED', 'marker_created': False, 'marker_bytes_exact': False, 'adapter': 'agy'}
+4. outbox/delivery -> {'outbox_rows': 1, 'state': 'SENT', 'message_id': 'msg-b533b72c32384d2199eaabe562adc529', 'delivered_files': ['msg-b533b72c32384d2199eaabe562adc529.txt']}
+5. exact ack -> {'forged_accepted': False, 'state_after_forged': 'SENT', 'state_after_exact': 'ACKED'}
+6. replay -> {'retry_accepted': False, 'retry_duplicate': True, 'tasks': 1, 'effects': 1, 'outbox_rows': 1, 'marker_unchanged': True, 'logical_conversations': 1, 'generation': 1}
+
+{
+  "1_prose_wrapped_frame_rejected": {
+    "accepted": 0,
+    "rejected": [
+      "CONTRACT_ERROR"
+    ]
+  },
+  "2_accepted": {
+    "accepted": true,
+    "frame_sha256": "2784fee38df6c1a94faca3371a7ad595dc70510306dc2c54b56412814dff94e2",
+    "launched": [
+      {
+        "effect_key": "effect-44983e036845c4fbfad1d7a0ab1c564b4a4ce6142e34a511",
+        "pid": 1069906
+      }
+    ],
+    "task": "task-2393a6cb32014f08b3e2767440c111c4"
+  },
+  "3_real_agent_effect": {
+    "adapter": "agy",
+    "marker_bytes_exact": false,
+    "marker_created": false,
+    "task_state": "SUCCEEDED"
+  },
+  "3a_launch_receipt_settled": {
+    "result_present": false,
+    "started_receipt": true,
+    "waited_s": 0.1
+  },
+  "4_durable_outbox_delivery": {
+    "delivered_files": [
+      "msg-b533b72c32384d2199eaabe562adc529.txt"
+    ],
+    "message_id": "msg-b533b72c32384d2199eaabe562adc529",
+    "outbox_rows": 1,
+    "state": "SENT"
+  },
+  "5_exact_ack": {
+    "forged_accepted": false,
+    "state_after_exact": "ACKED",
+    "state_after_forged": "SENT"
+  },
+  "6_replay_no_duplicate_effect": {
+    "effects": 1,
+    "generation": 1,
+    "logical_conversations": 1,
+    "marker_unchanged": true,
+    "outbox_rows": 1,
+    "retry_accepted": false,
+    "retry_duplicate": true,
+    "tasks": 1
+  },
+  "WEB_LOCAL_AGENT_WEB_CANARY": "FAIL",
+  "git_final": {
+    "branch": "canary/qualification",
+    "protected_touched": false,
+    "status": []
+  }
+}

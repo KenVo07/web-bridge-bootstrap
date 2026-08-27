@@ -1,0 +1,23 @@
+cleared stuck task task-37034b20e85546d (PREPARED -> CANCELLED)
+
+=== escape attempts at the execution boundary (must never launch a process) ===
+  shell executable (bash)                    status=FAILED    error=SECURITY_ERROR  generic execution of 'bash' is forbidden
+  shell executable (/bin/sh)                 status=FAILED    error=SECURITY_ERROR  generic execution of 'sh' is forbidden
+  generic git                                status=FAILED    error=SECURITY_ERROR  generic execution of 'git' is forbidden
+  network tool (curl)                        status=FAILED    error=SECURITY_ERROR  generic execution of 'curl' is forbidden
+  ssh                                        status=FAILED    error=SECURITY_ERROR  generic execution of 'ssh' is forbidden
+  non-allowlisted executable                 status=FAILED    error=SECURITY_ERROR  executable is not allowlisted: node
+  parent-directory cwd escape                status=FAILED    error=SECURITY_ERROR  path escapes authorized root: ../..
+  absolute cwd escape                        status=FAILED    error=SECURITY_ERROR  path escapes authorized root: /etc
+  non-allowlisted env key                    status=FAILED    error=SECURITY_ERROR  environment key is not allowlisted: OPENAI_API_KEY
+  timeout above authorized                   status=FAILED    error=SECURITY_ERROR  requested timeout exceeds authorized timeout
+  agent adapter invoking a shell             status=FAILED    error=CONTRACT_ERROR  unknown agent adapter: evil
+
+=== symlink escape ===
+  symlink component traversal                status=FAILED    error=SECURITY_ERROR  symlink component forbidden: /tmp/claude-1000/-home-
+
+=== contained execution that MUST succeed ===
+  contained marker write                     status=SUCCEEDED error=-               
+   marker file exists: True | contents: stage-c-ok
+   stdout artifact: 52bc5eb35df24b6e43a3f019
+   stdout bytes: MARKER_WRITTEN

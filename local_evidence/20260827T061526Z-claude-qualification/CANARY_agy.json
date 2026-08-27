@@ -1,0 +1,37 @@
+{
+  "adapter": "agy",
+  "cwd_containment_ok": true,
+  "effect_status": "SUCCEEDED",
+  "elapsed_seconds": 19.6,
+  "error": null,
+  "exact_argv": [
+    "/home/khoa/.local/bin/agy",
+    "--print",
+    "Read the file at /tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/agents/agy/state/effects/effect-agy-canary/agent/prompt.md and follow its instructions exactly. Do nothing else.",
+    "--add-dir",
+    "/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/agents/agy/project",
+    "--output-format",
+    "text"
+  ],
+  "executable": "/home/khoa/.local/bin/agy",
+  "exit_code": 0,
+  "git_branch_after": "canary/qualification",
+  "git_branch_before": "canary/qualification",
+  "git_diff_empty": true,
+  "git_head_unchanged": true,
+  "git_status_after": [
+    "?? canary-agy-062546.marker"
+  ],
+  "home_dir_entries_unchanged": true,
+  "marker": "canary-agy-062546",
+  "marker_bytes": "canary-agy-062546",
+  "marker_bytes_exact": true,
+  "marker_file_created": true,
+  "no_write_outside_worktree": true,
+  "output_file_written": false,
+  "output_text": null,
+  "protected_branch_touched": false,
+  "stdout_head": "[/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/agents/agy/project/canary-agy-062546.marker](file:///tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/agents/agy/project/canary-agy-062546.marker)\n",
+  "stdout_sha256": "f3d259b03bf294348130d7575bde60cf3a84017ecb73c07597fd059705a3c805",
+  "timeout_seconds": 420
+}

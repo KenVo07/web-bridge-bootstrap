@@ -1,0 +1,20 @@
+=== Stage D: deterministic fake adapter ===
+  fake adapter writes marker               status=SUCCEEDED  
+   marker written: True | bytes: stageD-marker-7f3a91
+   prompt file sha256: 1b6e8eca904330a0516183c2
+   output file        : fake-agent wrote marker stageD-marker-7f3a91
+   argv was direct (argv0): /usr/bin/python3
+
+=== failure modes ===
+  nonzero exit -> FAILED                   status=FAILED    PROCESS_EXIT process exited 3
+  timeout -> FAILED                        status=FAILED    TIMEOUT Command '['/usr/bin/python3', '-c', 'import ti
+  missing output not inferred success      status=SUCCEEDED  
+   silent adapter status: SUCCEEDED (exit 0 with no output file -> stdout empty, still conclusive)
+  adapter argv0 is a shell                 status=FAILED    SECURITY_ERROR agent adapter may not invoke a shell
+
+=== secret hygiene in child environment ===
+   allowlist        : ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR']
+   child env keys   : ['HOME', 'LANG', 'PATH']
+   TOKEN var leaked : False
+   OPENAI_API_KEY   : False
+   any secret value : False

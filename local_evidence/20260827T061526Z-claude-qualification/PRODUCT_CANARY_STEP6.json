@@ -1,0 +1,37 @@
+state before replay: {'tasks': 1, 'effects': 1, 'outbox': 1}
+6a. retry with require_clean (worktree dirty from agent marker) -> {'outcome': 'REJECTED', 'error': 'StateError', 'message': 'clean worktree precondition failed'}
+6b. retry without require_clean (exercises semantic dedup) -> {'outcome': 'DUPLICATE_SUPPRESSED', 'duplicate': True, 'same_task': True}
+
+{
+  "6a_retry_with_require_clean": {
+    "error": "StateError",
+    "message": "clean worktree precondition failed",
+    "outcome": "REJECTED"
+  },
+  "6a_state_after": {
+    "effects": 1,
+    "outbox": 1,
+    "tasks": 1
+  },
+  "6b_retry_dedup_path": {
+    "duplicate": true,
+    "outcome": "DUPLICATE_SUPPRESSED",
+    "same_task": true
+  },
+  "6b_state_after": {
+    "effects": 1,
+    "outbox": 1,
+    "tasks": 1
+  },
+  "STEP6": "PASS",
+  "invariants": {
+    "dedup_returned_same_task": true,
+    "logical_conversation_preserved": true,
+    "marker_unchanged": true,
+    "no_duplicate_effect": true,
+    "no_duplicate_outbox": true,
+    "no_duplicate_task": true,
+    "page_generation": 1,
+    "precondition_rejection_created_nothing": true
+  }
+}

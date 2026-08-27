@@ -1,0 +1,11 @@
+{
+  "body_head": "",
+  "count_composer": 0,
+  "count_login_button": 0,
+  "count_send_button": 0,
+  "count_signup": 0,
+  "final_url": "https://chatgpt.com/",
+  "logged_in": false,
+  "screenshot_sha256": "f4b619948a658c9657d4e03942657b887f733d5ee1e5ac8de22e51b97b502cad",
+  "title": "Just a moment..."
+}

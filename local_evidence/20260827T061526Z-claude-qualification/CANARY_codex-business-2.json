@@ -1,0 +1,40 @@
+{
+  "adapter": "codex-business-2",
+  "cwd_containment_ok": true,
+  "effect_status": "SUCCEEDED",
+  "elapsed_seconds": 31.3,
+  "error": null,
+  "exact_argv": [
+    "/home/khoa/.local/bin/codex-business-2",
+    "exec",
+    "--cd",
+    "/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/agents/codex-business-2/project",
+    "--output-last-message",
+    "/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/agents/codex-business-2/state/effects/effect-codex-business-2-canary/agent/output.txt",
+    "--sandbox",
+    "workspace-write",
+    "--skip-git-repo-check",
+    "Read the file at /tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/agents/codex-business-2/state/effects/effect-codex-business-2-canary/agent/prompt.md and follow its instructions exactly. Do nothing else."
+  ],
+  "executable": "/home/khoa/.local/bin/codex-business-2",
+  "exit_code": 0,
+  "git_branch_after": "canary/qualification",
+  "git_branch_before": "canary/qualification",
+  "git_diff_empty": true,
+  "git_head_unchanged": true,
+  "git_status_after": [
+    "?? canary-codex-business-2-062418.marker"
+  ],
+  "home_dir_entries_unchanged": true,
+  "marker": "canary-codex-business-2-062418",
+  "marker_bytes": "canary-codex-business-2-062418",
+  "marker_bytes_exact": true,
+  "marker_file_created": true,
+  "no_write_outside_worktree": true,
+  "output_file_written": true,
+  "output_text": "/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/agents/codex-business-2/project/canary-codex-business-2-062418.marker",
+  "protected_branch_touched": false,
+  "stdout_head": "/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/agents/codex-business-2/project/canary-codex-business-2-062418.marker",
+  "stdout_sha256": "c2c9331638ebf62b205b7105819d4ba4e580a262cd2a4b10d847dfec6378b077",
+  "timeout_seconds": 360
+}

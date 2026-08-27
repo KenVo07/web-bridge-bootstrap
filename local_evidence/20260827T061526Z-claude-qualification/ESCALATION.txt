@@ -1,0 +1,48 @@
+DECISION_ID=ESC-CLAUDE-V3-1-1-001
+STATUS=YELLOW
+SOURCE_HEAD=5f7a4c7b8a476ec822729a6920df3ff021ef7270
+SOURCE_TREE=e91fe81cc837d8774109e90e12d2c5a5fa28e76b
+SEAM=AGY
+TARGET_VERSIONS=agy 1.1.21 (self-updated to 1.1.22 mid-qualification); Ubuntu 24.04.4; Python 3.12.3
+LOCKED_INVARIANT_AT_RISK=NONE
+OBSERVED_BEHAVIOR=In non-interactive --print mode AGY may auto-deny a tool permission it needs, perform no work, emit "jetski: no output produced - a tool required the \"command\" permission that headless mode cannot prompt for, so it was auto-denied", and still exit 0. One marker canary created the marker with exact bytes; a later identical prompt produced no file yet still exited 0. Outcome is not reproducible.
+EXPECTED_BEHAVIOR=docs/LIVE_CANARY_RUNBOOK.md Stage E requires conclusive output and marker-byte evidence before GREEN. docs/COMPATIBILITY_AUTHORITY.md section 6 requires that task success is never inferred without terminal evidence.
+MINIMAL_REPRO=Configure agents.agy argv as ["/home/khoa/.local/bin/agy","--print","<instruction referencing {prompt_file}>","--add-dir","{worktree}","--output-format","text"]; dispatch run_agent asking for one marker file in the worktree; observe exit 0 with no marker and the permission notice on stderr.
+EVIDENCE_SHA256=see EVIDENCE_SHA256SUMS.txt (CANARY_agy.json, PRODUCT_CANARY_agy_permission_denied.json)
+AUTOMATIC_REPLAY_OCCURRED=NO
+PROTECTED_BRANCH_CHANGED=NO
+PROPOSED_NARROW_CHANGE=Operator-approved bounded allow-rule in AGY's own settings.json permissions.allow, scoped to the file-write/command tool the canary needs, followed by a repeated marker canary. NOT --dangerously-skip-permissions, which grants blanket tool authority. No bridge source change is proposed: the bridge recorded exactly what the process reported and fabricated nothing.
+ROLLBACK=Remove the allow-rule from AGY settings.json; adapter returns to YELLOW. No bridge state or source is affected.
+
+DECISION_ID=ESC-CLAUDE-V3-1-1-002
+STATUS=YELLOW
+SOURCE_HEAD=5f7a4c7b8a476ec822729a6920df3ff021ef7270
+SOURCE_TREE=e91fe81cc837d8774109e90e12d2c5a5fa28e76b
+SEAM=PLAYWRIGHT_OUTBOUND
+TARGET_VERSIONS=Python playwright 1.62.0 (dedicated venv); chromium-1234; Google Chrome 146.0.7680.80
+LOCKED_INVARIANT_AT_RISK=NONE
+OBSERVED_BEHAVIOR=The dedicated persistent profile is not authenticated to ChatGPT. Headed navigation to https://chatgpt.com/ renders "Log in / Sign up"; composer (#prompt-textarea) and send (button[data-testid='send-button']) selectors each match 0 elements. Headless navigation is intercepted by a Cloudflare interstitial ("Just a moment..."). Dry-run behavior is correct: delivery refused, no ack fabricated, inbound polling refused, incomplete profile rejected.
+EXPECTED_BEHAVIOR=docs/LIVE_CANARY_RUNBOOK.md Stage G requires a logged-in dedicated profile before selector scoping, dry-run no-send proof, live marker delivery, and exact-token acknowledgement.
+MINIMAL_REPRO=Launch chromium persistent context on ~/.local/share/web-bridge/chatgpt-canary-profile headed, navigate to https://chatgpt.com/, count the composer/send selectors.
+EVIDENCE_SHA256=see EVIDENCE_SHA256SUMS.txt (STAGE_G_DRYRUN.txt, STAGE_G_LOGIN_STATE.txt, STAGE_G_LOGIN_STATE_HEADED.txt, STAGE_G_login_state_headed.png)
+AUTOMATIC_REPLAY_OCCURRED=NO
+PROTECTED_BRANCH_CHANGED=NO
+PROPOSED_NARROW_CHANGE=REQUIRED HUMAN ACTION, one time. The operator opens the dedicated profile and logs into ChatGPT manually, then re-runs Stage G. No credential automation, no profile export, and no Cloudflare workaround was attempted or is proposed. Exact command to open the profile for login:
+  /tmp/.../pwvenv/bin/python -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); c=p.chromium.launch_persistent_context('/home/khoa/.local/share/web-bridge/chatgpt-canary-profile', headless=False); c.pages[0].goto('https://chatgpt.com/'); input('log in, then press Enter')"
+ROLLBACK=Delete the dedicated profile directory. Transport remains spool; no bridge state is affected.
+
+DECISION_ID=ESC-CLAUDE-V3-1-1-003
+STATUS=YELLOW
+SOURCE_HEAD=5f7a4c7b8a476ec822729a6920df3ff021ef7270
+SOURCE_TREE=e91fe81cc837d8774109e90e12d2c5a5fa28e76b
+SEAM=PLAYWRIGHT_INBOUND
+TARGET_VERSIONS=n/a - not implemented in this source
+LOCKED_INVARIANT_AT_RISK=NONE
+OBSERVED_BEHAVIOR=PlaywrightChatGPTTransport.poll_commands() raises StateError by design: "live inbound browser polling is an empirical seam; use the bounded canary adapter". No bounded inbound adapter exists in this source tree.
+EXPECTED_BEHAVIOR=docs/FLASH_LOCAL_OWNER_PROMPT.md section 7 permits a live inbound adapter only after a uniquely scoped container, exact single-frame extraction, stable message identity or content digest, reload/page-replacement determinism, proof that text outside the frame is ignored, and a fake-backed regression test for every selector and normalization rule.
+MINIMAL_REPRO=Call poll_commands() on the Playwright transport.
+EVIDENCE_SHA256=see EVIDENCE_SHA256SUMS.txt (STAGE_G_DRYRUN.txt)
+AUTOMATIC_REPLAY_OCCURRED=NO
+PROTECTED_BRANCH_CHANGED=NO
+PROPOSED_NARROW_CHANGE=NONE. Writing a DOM scraper is explicitly outside local authority and is listed under COMPATIBILITY_AUTHORITY.md section 5 as requiring Pro architecture review ("introducing a permanent browser observer"). Classified truthfully as NOT_TESTED rather than implemented. Blocked in any case by ESC-002: inbound cannot be qualified on a logged-out profile.
+ROLLBACK=n/a - nothing was changed.

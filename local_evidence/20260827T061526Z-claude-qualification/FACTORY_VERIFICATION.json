@@ -1,0 +1,102 @@
+{
+  "factory_verification": "PASS",
+  "factory_version": "3.1.1",
+  "failures": [],
+  "flash_readiness": "PASS",
+  "gates": [
+    {
+      "argv": [
+        "/usr/bin/python3",
+        "materialize.py"
+      ],
+      "exit_code": 0,
+      "finished_at": "2026-08-27T06:11:31.107639Z",
+      "name": "materialize",
+      "output": "{\n  \"parts\": [\n    {\n      \"path\": \"source_parts/00_contracts_state.py.inc\",\n      \"sha256\": \"665e34a535d76910a0152e42355ad9b33326a60741a3eebfb2d373d67341790b\",\n      \"size\": 42924\n    },\n    {\n      \"path\": \"source_parts/01_effects_packages_recovery.py.inc\",\n      \"sha256\": \"1926aac1ceb687236bdb87785d15da737dad0ecec6b15c0ca1362f4ea6dfc4e9\",\n      \"size\": 25641\n    },\n    {\n      \"path\": \"source_parts/02_transports_coordinator_cli.py.inc\",\n      \"sha256\": \"0404309cee50e82091e812ea24bf9bc967d035951a102e1d5b62ca3c51baee35\",\n      \"size\": 28591\n    }\n  ],\n  \"schema\": \"web-bridge-materialization/v1\",\n  \"sha256\": \"04fe6ddf39d02fc3f76ef6a0dc9b376c1211710de709850217e53dffe5cad57d\",\n  \"target\": \"web_bridge.py\"\n}\n",
+      "started_at": "2026-08-27T06:11:31.055431Z",
+      "status": "PASS"
+    },
+    {
+      "errors": [],
+      "name": "compile",
+      "status": "PASS"
+    },
+    {
+      "argv": [
+        "/usr/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ],
+      "exit_code": 0,
+      "finished_at": "2026-08-27T06:11:34.111887Z",
+      "name": "unit_integration_failure_replay",
+      "output": "test_artifact_corruption_is_detected (test_web_bridge.ArtifactPackageTransportTests.test_artifact_corruption_is_detected) ... ok\ntest_deterministic_zip_and_manifest_verification (test_web_bridge.ArtifactPackageTransportTests.test_deterministic_zip_and_manifest_verification) ... ok\ntest_endpoint_capacity_and_idempotent_release (test_web_bridge.ArtifactPackageTransportTests.test_endpoint_capacity_and_idempotent_release) ... ok\ntest_playwright_seam_defaults_to_dry_run_and_never_false_acks (test_web_bridge.ArtifactPackageTransportTests.test_playwright_seam_defaults_to_dry_run_and_never_false_acks) ... ok\ntest_prebuilt_package_has_source_fidelity_manifest (test_web_bridge.ArtifactPackageTransportTests.test_prebuilt_package_has_source_fidelity_manifest) ... ok\ntest_spool_transport_is_durable_and_delivery_idempotent (test_web_bridge.ArtifactPackageTransportTests.test_spool_transport_is_durable_and_delivery_idempotent) ... ok\ntest_state_package_round_trip (test_web_bridge.ArtifactPackageTransportTests.test_state_package_round_trip) ... ok\ntest_zip_slip_and_zip_symlink_are_rejected (test_web_bridge.ArtifactPackageTransportTests.test_zip_slip_and_zip_symlink_are_rejected) ... ok\ntest_arbitrary_prose_is_inert (test_web_bridge.ContractTests.test_arbitrary_prose_is_inert) ... ok\ntest_deadline_must_be_future_and_after_issue (test_web_bridge.ContractTests.test_deadline_must_be_future_and_after_issue) ... ok\ntest_duplicate_json_keys_are_rejected (test_web_bridge.ContractTests.test_duplicate_json_keys_are_rejected) ... ok\ntest_multiple_or_nested_frames_are_rejected (test_web_bridge.ContractTests.test_multiple_or_nested_frames_are_rejected) ... ok\ntest_non_finite_numbers_and_unknown_fields_are_rejected (test_web_bridge.ContractTests.test_non_finite_numbers_and_unknown_fields_are_rejected) ... ok\ntest_runtime_schema_action_parity (test_web_bridge.ContractTests.test_runtime_schema_action_parity) ... ok\ntest_semantic_digest_ignores_command_and_message_retry_metadata (test_web_bridge.ContractTests.test_semantic_digest_ignores_command_and_message_retry_metadata) ... ok\ntest_semantic_digest_preserves_payload_and_idempotency_intent (test_web_bridge.ContractTests.test_semantic_digest_preserves_payload_and_idempotency_intent) ... ok\ntest_semantic_digest_preserves_provider_and_source_authority (test_web_bridge.ContractTests.test_semantic_digest_preserves_provider_and_source_authority) ... ok\ntest_valid_single_frame_round_trip (test_web_bridge.ContractTests.test_valid_single_frame_round_trip) ... ok\ntest_failed_git_preconditions_leave_no_task_or_effect (test_web_bridge.CoordinatorTests.test_failed_git_preconditions_leave_no_task_or_effect)\nEvery precondition class rejects *before* acceptance, durably creating nothing. ... ok\ntest_git_preconditions_are_enforced_before_acceptance (test_web_bridge.CoordinatorTests.test_git_preconditions_are_enforced_before_acceptance) ... ok\ntest_mutation_requires_checkpoint_branch (test_web_bridge.CoordinatorTests.test_mutation_requires_checkpoint_branch) ... ok\ntest_spawn_claim_prevents_duplicate_launch (test_web_bridge.CoordinatorTests.test_spawn_claim_prevents_duplicate_launch) ... ok\ntest_synchronous_spawn_failure_returns_to_prepared (test_web_bridge.CoordinatorTests.test_synchronous_spawn_failure_returns_to_prepared) ... ok\ntest_configured_agent_adapter_uses_files_without_shell (test_web_bridge.EffectAdapterDoctorTests.test_configured_agent_adapter_uses_files_without_shell) ... ok\ntest_doctor_and_schema_export_are_machine_readable (test_web_bridge.EffectAdapterDoctorTests.test_doctor_and_schema_export_are_machine_readable) ... ok\ntest_doctor_playwright_seam_reports_probe_scope_only (test_web_bridge.EffectAdapterDoctorTests.test_doctor_playwright_seam_reports_probe_scope_only)\nImporting Playwright is not evidence that the live browser seam works. ... ok\ntest_doctor_probe_green_is_not_real_adapter_compatibility_green (test_web_bridge.EffectAdapterDoctorTests.test_doctor_probe_green_is_not_real_adapter_compatibility_green)\nA successful executable probe must never read as adapter certification. ... ok\ntest_run_argv_effect_captures_content_addressed_output (test_web_bridge.EffectAdapterDoctorTests.test_run_argv_effect_captures_content_addressed_output) ... ok\ntest_environment_allowlist_and_secret_scrubbing (test_web_bridge.SecurityTests.test_environment_allowlist_and_secret_scrubbing) ... ok\ntest_path_escape_and_symlink_component_are_denied (test_web_bridge.SecurityTests.test_path_escape_and_symlink_component_are_denied) ... ok\ntest_protected_and_wrong_git_branch_are_denied (test_web_bridge.SecurityTests.test_protected_and_wrong_git_branch_are_denied) ... ok\ntest_shell_git_network_and_unlisted_exec_are_denied (test_web_bridge.SecurityTests.test_shell_git_network_and_unlisted_exec_are_denied) ... ok\ntest_dead_started_worker_is_ambiguous (test_web_bridge.StoreAndRecoveryTests.test_dead_started_worker_is_ambiguous) ... ok\ntest_durable_idempotency_and_semantic_deduplication (test_web_bridge.StoreAndRecoveryTests.test_durable_idempotency_and_semantic_deduplication) ... ok\ntest_late_matching_result_resolves_ambiguous (test_web_bridge.StoreAndRecoveryTests.test_late_matching_result_resolves_ambiguous) ... ok\ntest_launch_gap_is_ambiguous_and_never_replayed (test_web_bridge.StoreAndRecoveryTests.test_launch_gap_is_ambiguous_and_never_replayed) ... ok\ntest_logical_conversation_survives_transport_rotation (test_web_bridge.StoreAndRecoveryTests.test_logical_conversation_survives_transport_rotation) ... ok\ntest_migration_is_idempotent_and_wal_enabled (test_web_bridge.StoreAndRecoveryTests.test_migration_is_idempotent_and_wal_enabled) ... ok\ntest_one_active_task_capacity_is_enforced (test_web_bridge.StoreAndRecoveryTests.test_one_active_task_capacity_is_enforced) ... ok\ntest_prepared_without_receipt_is_safe_not_started (test_web_bridge.StoreAndRecoveryTests.test_prepared_without_receipt_is_safe_not_started) ... ok\ntest_result_identity_mismatch_is_rejected (test_web_bridge.StoreAndRecoveryTests.test_result_identity_mismatch_is_rejected) ... ok\ntest_sent_is_not_acked_and_ack_is_idempotent (test_web_bridge.StoreAndRecoveryTests.test_sent_is_not_acked_and_ack_is_idempotent) ... ok\ntest_terminal_result_and_outbox_are_atomic_and_idempotent (test_web_bridge.StoreAndRecoveryTests.test_terminal_result_and_outbox_are_atomic_and_idempotent) ... ok\n\n----------------------------------------------------------------------\nRan 43 tests in 2.882s\n\nOK\n",
+      "started_at": "2026-08-27T06:11:31.139859Z",
+      "status": "PASS"
+    },
+    {
+      "argv": [
+        "/usr/bin/python3",
+        "run_red_team.py"
+      ],
+      "exit_code": 0,
+      "finished_at": "2026-08-27T06:11:34.930385Z",
+      "name": "adversarial_red_team",
+      "output": "{\n  \"factory_version\": \"3.1.1\",\n  \"failed\": 0,\n  \"generated_at\": \"2026-08-27T06:11:34.920801Z\",\n  \"passed\": 12,\n  \"results\": [\n    {\n      \"detail\": {\n        \"arbitrary_prose_inert\": true,\n        \"multi_frame_rejected\": true\n      },\n      \"finished_at\": \"2026-08-27T06:11:34.162800Z\",\n      \"name\": \"prose_and_frame_injection\",\n      \"started_at\": \"2026-08-27T06:11:34.162686Z\",\n      \"status\": \"PASS\"\n    },\n    {\n      \"detail\": {\n        \"duplicate_keys\": \"rejected\",\n        \"nan\": \"rejected\",\n        \"unknown_fields\": \"rejected\"\n      },\n      \"finished_at\": \"2026-08-27T06:11:34.162882Z\",\n      \"name\": \"json_parser_attacks\",\n      \"started_at\": \"2026-08-27T06:11:34.162804Z\",\n      \"status\": \"PASS\"\n    },\n    {\n      \"detail\": {\n        \"expired_command\": \"rejected\"\n      },\n      \"finished_at\": \"2026-08-27T06:11:34.162915Z\",\n      \"name\": \"deadline_replay\",\n      \"started_at\": \"2026-08-27T06:11:34.162884Z\",\n      \"status\": \"PASS\"\n    },\n    {\n      \"detail\": {\n        \"credential_forwarding\": \"blocked\",\n        \"generic_git\": \"blocked\",\n        \"shell\": \"blocked\"\n      },\n      \"finished_at\": \"2026-08-27T06:11:34.163015Z\",\n      \"name\": \"command_and_environment_escape\",\n      \"started_at\": \"2026-08-27T06:11:34.162917Z\",\n      \"status\": \"PASS\"\n    },\n    {\n      \"detail\": {\n        \"symlink_checked\": true,\n        \"traversal\": \"blocked\"\n      },\n      \"finished_at\": \"2026-08-27T06:11:34.163953Z\",\n      \"name\": \"path_traversal_and_symlink\",\n      \"started_at\": \"2026-08-27T06:11:34.163019Z\",\n      \"status\": \"PASS\"\n    },\n    {\n      \"detail\": {\n        \"duplicate_effect_prevented\": true,\n        \"task_count\": 1\n      },\n      \"finished_at\": \"2026-08-27T06:11:34.280818Z\",\n      \"name\": \"idempotency_and_active_capacity\",\n      \"started_at\": \"2026-08-27T06:11:34.163961Z\",\n      \"status\": \"PASS\"\n    },\n    {\n      \"detail\": {\n        \"automatic_replay\": false,\n        \"decision\": \"AMBIGUOUS_LAUNCH_GAP\"\n      },\n      \"finished_at\": \"2026-08-27T06:11:34.404027Z\",\n      \"name\": \"launch_authorization_crash_window\",\n      \"started_at\": \"2026-08-27T06:11:34.280826Z\",\n      \"status\": \"PASS\"\n    },\n    {\n      \"detail\": {\n        \"dead_worker\": \"ambiguous\",\n        \"late_matching_result\": \"accepted\",\n        \"message_id_prefix\": \"msg-\"\n      },\n      \"finished_at\": \"2026-08-27T06:11:34.546543Z\",\n      \"name\": \"dead_worker_and_late_result\",\n      \"started_at\": \"2026-08-27T06:11:34.404045Z\",\n      \"status\": \"PASS\"\n    },\n    {\n      \"detail\": {\n        \"forged_result\": \"rejected\",\n        \"task_state\": \"PREPARED\"\n      },\n      \"finished_at\": \"2026-08-27T06:11:34.670017Z\",\n      \"name\": \"result_identity_tampering\",\n      \"started_at\": \"2026-08-27T06:11:34.546564Z\",\n      \"status\": \"PASS\"\n    },\n    {\n      \"detail\": {\n        \"exact_ack\": \"accepted\",\n        \"forged_ack\": \"rejected\",\n        \"launch_path\": \"PREPARED->RUNNING->SUCCEEDED\",\n        \"provider_send_is_ack\": false\n      },\n      \"finished_at\": \"2026-08-27T06:11:34.803928Z\",\n      \"name\": \"outbox_false_ack\",\n      \"started_at\": \"2026-08-27T06:11:34.670031Z\",\n      \"status\": \"PASS\"\n    },\n    {\n      \"detail\": {\n        \"artifact_tamper\": \"detected\",\n        \"zip_slip\": \"blocked\"\n      },\n      \"finished_at\": \"2026-08-27T06:11:34.816479Z\",\n      \"name\": \"artifact_and_package_tampering\",\n      \"started_at\": \"2026-08-27T06:11:34.803952Z\",\n      \"status\": \"PASS\"\n    },\n    {\n      \"detail\": {\n        \"dry_run_delivery\": \"blocked\",\n        \"false_ack\": false,\n        \"main_mutation\": \"blocked\"\n      },\n      \"finished_at\": \"2026-08-27T06:11:34.920777Z\",\n      \"name\": \"protected_branch_and_browser_false_success\",\n      \"started_at\": \"2026-08-27T06:11:34.816493Z\",\n      \"status\": \"PASS\"\n    }\n  ],\n  \"schema\": \"web-bridge-red-team/v1\",\n  \"status\": \"PASS\",\n  \"total\": 12\n}\n",
+      "started_at": "2026-08-27T06:11:34.111909Z",
+      "status": "PASS"
+    },
+    {
+      "absent_required_snippets": [],
+      "byte_exact_materialization": true,
+      "command_action_parity": true,
+      "forbidden_hits": {},
+      "materialized_sha256": "04fe6ddf39d02fc3f76ef6a0dc9b376c1211710de709850217e53dffe5cad57d",
+      "missing_files": [],
+      "name": "static_contract_source_fidelity",
+      "parts_sha256": "04fe6ddf39d02fc3f76ef6a0dc9b376c1211710de709850217e53dffe5cad57d",
+      "schema_errors": [],
+      "stale_handoff_source_identity": [],
+      "status": "PASS"
+    },
+    {
+      "name": "red_team_report_parse",
+      "status": "PASS",
+      "summary": {
+        "failed": 0,
+        "passed": 12,
+        "status": "PASS",
+        "total": 12
+      }
+    }
+  ],
+  "generated_at": "2026-08-27T06:11:34.938766Z",
+  "platform": "linux",
+  "python": "3.12.3 (main, Jun 19 2026, 12:46:00) [GCC 13.3.0]",
+  "schema": "web-bridge-factory-verification/v1",
+  "scope_statement": "PASS certifies deterministic factory source, contracts, failure semantics, tests, red-team, and handoff. It does not fabricate empirical certification of an unobserved browser profile, ChatGPT DOM, Codex CLI, or AGY wrapper.",
+  "source_manifest_sha256": "6f7bb8b125f52ae50361f1188052419a6cbd8b42ff3ff2c7fcf40ffac38c3d78",
+  "status": "PASS",
+  "yellow_empirical_seams": [
+    {
+      "authority": "docs/COMPATIBILITY_AUTHORITY.md",
+      "probe": "docs/LIVE_CANARY_RUNBOOK.md",
+      "seam": "ChatGPT Playwright selectors and authenticated browser profile",
+      "status": "YELLOW"
+    },
+    {
+      "authority": "machine-local config plus recorded Doctor/canary evidence",
+      "seam": "Codex CLI argv and output behavior on target host",
+      "status": "YELLOW"
+    },
+    {
+      "authority": "machine-local config plus recorded Doctor/canary evidence",
+      "seam": "AGY wrapper argv and output behavior on target host",
+      "status": "YELLOW"
+    }
+  ]
+}

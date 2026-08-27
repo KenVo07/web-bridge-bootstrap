@@ -1,0 +1,8 @@
+=== Stage G step 2: dry_run=true must not send and must not ACK ===
+  probe: {'status': 'YELLOW', 'scope': 'EXECUTABLE_PROBE', 'reason': 'Playwright import succeeded; live selector probe still required', 'dry_run': True}
+  deliver: REFUSED (StateError: Playwright transport is dry-run; no message sent)
+  poll_ack_tokens (never fabricates an ack): []
+  poll_commands: REFUSED (StateError: live inbound browser polling is an empirical seam; use the bounded can)
+
+=== missing-selector profile must be rejected ===
+  incomplete profile REJECTED (ContractError: selector profile missing: ['composer_selector', 'conversation_url', 's)

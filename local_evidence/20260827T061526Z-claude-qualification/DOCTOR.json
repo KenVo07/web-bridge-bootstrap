@@ -1,0 +1,91 @@
+{
+  "checks": {
+    "agent:agy": {
+      "adapter_compatibility": "YELLOW",
+      "adapter_compatibility_reason": "EXECUTABLE_PROBE result only; promotion to REAL_ADAPTER_COMPATIBILITY GREEN requires the recorded no-op canary evidence mandated by docs/COMPATIBILITY_AUTHORITY.md",
+      "exit_code": 0,
+      "output": "1.1.21\n",
+      "scope": "EXECUTABLE_PROBE",
+      "status": "GREEN"
+    },
+    "agent:codex-business": {
+      "adapter_compatibility": "YELLOW",
+      "adapter_compatibility_reason": "EXECUTABLE_PROBE result only; promotion to REAL_ADAPTER_COMPATIBILITY GREEN requires the recorded no-op canary evidence mandated by docs/COMPATIBILITY_AUTHORITY.md",
+      "exit_code": 0,
+      "output": "codex-cli 0.146.0\n",
+      "scope": "EXECUTABLE_PROBE",
+      "status": "GREEN"
+    },
+    "agent:codex-business-2": {
+      "adapter_compatibility": "YELLOW",
+      "adapter_compatibility_reason": "EXECUTABLE_PROBE result only; promotion to REAL_ADAPTER_COMPATIBILITY GREEN requires the recorded no-op canary evidence mandated by docs/COMPATIBILITY_AUTHORITY.md",
+      "exit_code": 0,
+      "output": "codex-cli 0.146.0\n",
+      "scope": "EXECUTABLE_PROBE",
+      "status": "GREEN"
+    },
+    "agent:codex-plus": {
+      "adapter_compatibility": "YELLOW",
+      "adapter_compatibility_reason": "EXECUTABLE_PROBE result only; promotion to REAL_ADAPTER_COMPATIBILITY GREEN requires the recorded no-op canary evidence mandated by docs/COMPATIBILITY_AUTHORITY.md",
+      "exit_code": 0,
+      "output": "codex-cli 0.146.0\n",
+      "scope": "EXECUTABLE_PROBE",
+      "status": "GREEN"
+    },
+    "agent:fake": {
+      "adapter_compatibility": "YELLOW",
+      "adapter_compatibility_reason": "EXECUTABLE_PROBE result only; promotion to REAL_ADAPTER_COMPATIBILITY GREEN requires the recorded no-op canary evidence mandated by docs/COMPATIBILITY_AUTHORITY.md",
+      "exit_code": 0,
+      "output": "Python 3.12.3\n",
+      "scope": "EXECUTABLE_PROBE",
+      "status": "GREEN"
+    },
+    "git": {
+      "exit_code": 0,
+      "output": "git version 2.43.0\n",
+      "scope": "EXECUTABLE_PROBE",
+      "status": "GREEN"
+    },
+    "project": {
+      "branch": "canary/qualification",
+      "clean": true,
+      "head": "99234b4249a4d13a63e45357f64565589f761bf1",
+      "porcelain": [],
+      "scope": "DETERMINISTIC_LOCAL_TRANSPORT",
+      "status": "GREEN",
+      "tree": "c2c58d843a6a3d0cf3c04c443f806e16d58a17b2"
+    },
+    "python": {
+      "required": ">=3.11 (3.12 target)",
+      "scope": "DETERMINISTIC_LOCAL_TRANSPORT",
+      "status": "GREEN",
+      "version": "3.12.3"
+    },
+    "sqlite": {
+      "scope": "DETERMINISTIC_LOCAL_TRANSPORT",
+      "status": "GREEN",
+      "version": "3.45.1"
+    },
+    "state_dir": {
+      "path": "/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/state",
+      "scope": "DETERMINISTIC_LOCAL_TRANSPORT",
+      "status": "GREEN"
+    },
+    "web": {
+      "scope": "DETERMINISTIC_LOCAL_TRANSPORT",
+      "status": "GREEN",
+      "transport": "spool"
+    }
+  },
+  "generated_at": "2026-08-27T06:17:29.237809Z",
+  "overall": "GREEN",
+  "overall_scope": "EXECUTABLE_PROBE",
+  "real_adapter_compatibility": {
+    "authority": "docs/COMPATIBILITY_AUTHORITY.md",
+    "promotion_evidence": "docs/LIVE_CANARY_RUNBOOK.md",
+    "reason": "Doctor performs local executable-presence, version, and configuration probes only. An EXECUTABLE_PROBE GREEN check is never REAL_ADAPTER_COMPATIBILITY GREEN and does not certify live authenticated execution, output semantics, worktree containment, timeout behavior, or session continuity.",
+    "scope": "REAL_ADAPTER_COMPATIBILITY",
+    "status": "YELLOW"
+  },
+  "schema": "web-bridge-doctor/v1"
+}

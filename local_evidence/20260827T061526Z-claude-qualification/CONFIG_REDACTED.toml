@@ -1,0 +1,40 @@
+# Machine-local qualification config. Contains no secrets: only paths, executable
+# names, non-secret environment NAMES, and bounded timeouts.
+[bridge]
+state_dir = "/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/state"
+artifact_dir = "/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/state/artifacts"
+effect_timeout_seconds = 300
+
+[security]
+allowed_project_roots = ["/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/project"]
+command_allowlist = ["python3"]
+environment_allowlist = ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR"]
+protected_branches = ["main", "master"]
+
+# argv templates below are corrected against the ACTUALLY INSTALLED versions
+# (codex-cli 0.146.0, agy 1.1.21). The example config assumed "--cwd" and an
+# "agy run --prompt-file/--output" surface; neither exists in these builds.
+[agents.codex-plus]
+probe = ["/home/khoa/.local/bin/codex-plus", "--version"]
+argv = ["/home/khoa/.local/bin/codex-plus", "exec", "--cd", "{worktree}", "--output-last-message", "{output_file}", "--sandbox", "workspace-write", "--skip-git-repo-check", "Read the file at {prompt_file} and follow its instructions exactly. Do nothing else."]
+
+[agents.codex-business]
+probe = ["/home/khoa/.local/bin/codex-business", "--version"]
+argv = ["/home/khoa/.local/bin/codex-business", "exec", "--cd", "{worktree}", "--output-last-message", "{output_file}", "--sandbox", "workspace-write", "--skip-git-repo-check", "Read the file at {prompt_file} and follow its instructions exactly. Do nothing else."]
+
+[agents.codex-business-2]
+probe = ["/home/khoa/.local/bin/codex-business-2", "--version"]
+argv = ["/home/khoa/.local/bin/codex-business-2", "exec", "--cd", "{worktree}", "--output-last-message", "{output_file}", "--sandbox", "workspace-write", "--skip-git-repo-check", "Read the file at {prompt_file} and follow its instructions exactly. Do nothing else."]
+
+[agents.agy]
+probe = ["/home/khoa/.local/bin/agy", "--version"]
+argv = ["/home/khoa/.local/bin/agy", "--print", "Read the file at {prompt_file} and follow its instructions exactly. Do nothing else.", "--add-dir", "{worktree}", "--output-format", "text"]
+
+# Deterministic fake adapter for Stage D (no network, no account, no cost).
+[agents.fake]
+probe = ["/usr/bin/python3", "--version"]
+argv = ["/usr/bin/python3", "/tmp/claude-1000/-home-khoa-Projects-web-bridge-bootstrap/8bf45e29-5942-4ca5-b576-317e92bedfba/scratchpad/qual/fake_agent.py", "{prompt_file}", "{output_file}", "{worktree}"]
+
+[web]
+transport = "spool"
+dry_run = true

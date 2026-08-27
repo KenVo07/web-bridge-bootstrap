@@ -1,0 +1,12 @@
+=== codex-business-2: bounded timeout (must yield conclusive FAILED, never inferred success) ===
+  timeout_2s                         status=FAILED    exit=None elapsed=2.0s err=TIMEOUT
+=== codex-business-2: controlled nonzero exit ===
+  invalid_flag_nonzero_exit          status=FAILED    exit=2 elapsed=0.1s err=PROCESS_EXIT
+=== codex-business-2: git state after failures ===
+   branch: canary/qualification | status: clean
+=== agy: bounded timeout (must yield conclusive FAILED, never inferred success) ===
+  timeout_2s                         status=FAILED    exit=None elapsed=2.0s err=TIMEOUT
+=== agy: controlled nonzero exit ===
+  invalid_flag_nonzero_exit          status=FAILED    exit=2 elapsed=0.1s err=PROCESS_EXIT
+=== agy: git state after failures ===
+   branch: canary/qualification | status: clean

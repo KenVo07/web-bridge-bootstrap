@@ -1,0 +1,36 @@
+=== codex-plus ===
+path: /home/khoa/.local/bin/codex-plus
+realpath: /home/khoa/.local/bin/codex-plus
+type: Bourne-Again shell script, ASCII text executable
+sha256: 2b5e9cb914351c77678c3f30b4ac841b938635e3def8fc496d014883a03dbb9d
+argv: [/home/khoa/.local/bin/codex-plus, --version]
+exit_code: 0
+output: codex-cli 0.146.0
+
+=== codex-business ===
+path: /home/khoa/.local/bin/codex-business
+realpath: /home/khoa/.local/bin/codex-business
+type: Bourne-Again shell script, ASCII text executable
+sha256: 8aae94ba3620e585532e3f07b8e81d8eeba7c9bd0784a29da7e23007440a12d2
+argv: [/home/khoa/.local/bin/codex-business, --version]
+exit_code: 0
+output: codex-cli 0.146.0
+
+=== codex-business-2 ===
+path: /home/khoa/.local/bin/codex-business-2
+realpath: /home/khoa/.local/bin/mlgo-codex-business-2
+type: Bourne-Again shell script, ASCII text executable
+sha256: 319cc5df625fef37a10a54fe8ea20e7e70d15dd2861f5a7c9490f2f76be9dc0e
+argv: [/home/khoa/.local/bin/codex-business-2, --version]
+exit_code: 0
+output: codex-cli 0.146.0
+
+=== agy ===
+path: /home/khoa/.local/bin/agy
+realpath: /home/khoa/.local/bin/agy
+type: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically l
+sha256: ca7ffc496be6c24bb908aab478ec5be2b8fbad76507085b885163475613332c5
+argv: [/home/khoa/.local/bin/agy, --version]
+exit_code: 0
+output: 1.1.21
+

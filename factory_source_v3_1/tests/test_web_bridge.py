@@ -68,6 +68,7 @@ def command(
     issued: dt.datetime | None = None,
     deadline: dt.datetime | None = None,
     preconditions: dict | None = None,
+    source: dict | None = None,
 ) -> wb.CommandEnvelope:
     issued = issued or dt.datetime.now(UTC)
     deadline = deadline or issued + dt.timedelta(hours=1)
@@ -83,7 +84,7 @@ def command(
             "issued_at": issued.isoformat().replace("+00:00", "Z"),
             "deadline": deadline.isoformat().replace("+00:00", "Z"),
             "preconditions": preconditions or {},
-            "source": {"provider": "test", "message_id": command_id},
+            "source": source if source is not None else {"provider": "test", "message_id": command_id},
         }
     )
 
@@ -134,16 +135,38 @@ class ContractTests(unittest.TestCase):
         with self.assertRaises(wb.ContractError):
             expired.assert_not_expired(now)
 
-    def test_semantic_digest_ignores_retry_metadata_but_not_intent(self) -> None:
-        a = command(command_id="cmd-a", idempotency_key="same")
-        b = command(
+    def test_semantic_digest_normalizes_transport_retry_metadata_but_preserves_intent(self) -> None:
+        a = command(
+            command_id="cmd-a",
+            idempotency_key="same",
+            source={"provider": "chatgpt", "message_id": "message-a"},
+        )
+        retry = command(
             command_id="cmd-b",
             idempotency_key="same",
             issued=dt.datetime.now(UTC) + dt.timedelta(seconds=1),
+            source={"provider": "chatgpt", "message_id": "message-b"},
         )
-        c = command(command_id="cmd-c", idempotency_key="different")
-        self.assertEqual(a.semantic_digest, b.semantic_digest)
-        self.assertNotEqual(a.semantic_digest, c.semantic_digest)
+        different_provider = command(
+            command_id="cmd-c",
+            idempotency_key="same",
+            source={"provider": "other-provider", "message_id": "message-c"},
+        )
+        different_payload = command(
+            command_id="cmd-d",
+            idempotency_key="same",
+            payload={"argv": [Path(sys.executable).name, "-c", "print('different')"]},
+            source={"provider": "chatgpt", "message_id": "message-d"},
+        )
+        different_idempotency_intent = command(
+            command_id="cmd-e",
+            idempotency_key="different",
+            source={"provider": "chatgpt", "message_id": "message-e"},
+        )
+        self.assertEqual(a.semantic_digest, retry.semantic_digest)
+        self.assertNotEqual(a.semantic_digest, different_provider.semantic_digest)
+        self.assertNotEqual(a.semantic_digest, different_payload.semantic_digest)
+        self.assertNotEqual(a.semantic_digest, different_idempotency_intent.semantic_digest)
 
     def test_runtime_schema_action_parity(self) -> None:
         schema_actions = set(wb.command_schema()["properties"]["action"]["enum"])
@@ -255,6 +278,21 @@ class StoreAndRecoveryTests(unittest.TestCase):
             1, task["effect_key"], task["task_id"], "SUCCEEDED",
             wb.utcnow(), wb.utcnow(), 0, None, None, {"answer": 42}, None,
         )
+        self.assertNotIn("SUCCEEDED", wb.TRANSITIONS["PREPARED"])
+        with self.assertRaises(wb.StateError):
+            self.store.complete_effect(result)
+        with self.store.transaction() as tx:
+            effect_claimed = tx.execute(
+                "UPDATE effects SET state='LAUNCHING' WHERE effect_key=? AND state='PREPARED'",
+                (task["effect_key"],),
+            ).rowcount
+            task_claimed = tx.execute(
+                "UPDATE tasks SET state='RUNNING' WHERE task_id=? AND state='PREPARED'",
+                (task["task_id"],),
+            ).rowcount
+        self.assertEqual(effect_claimed, 1)
+        self.assertEqual(task_claimed, 1)
+        self.assertIn("SUCCEEDED", wb.TRANSITIONS["RUNNING"])
         message = self.store.complete_effect(result)
         self.assertEqual(self.store.task(task["task_id"])["state"], "SUCCEEDED")
         row = self.store.connection.execute("SELECT * FROM outbox WHERE message_id=?", (message,)).fetchone()

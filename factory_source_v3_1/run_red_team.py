@@ -232,6 +232,18 @@ def case_outbox_false_ack() -> dict[str, object]:
         try:
             store.register_project("project-red", root, "factory/red", ("main", "master"))
             task = store.accept(envelope(), base / "effects")["task"]
+            assert "SUCCEEDED" not in wb.TRANSITIONS["PREPARED"]
+            with store.transaction() as tx:
+                effect_claimed = tx.execute(
+                    "UPDATE effects SET state='LAUNCHING' WHERE effect_key=? AND state='PREPARED'",
+                    (task["effect_key"],),
+                ).rowcount
+                task_claimed = tx.execute(
+                    "UPDATE tasks SET state='RUNNING' WHERE task_id=? AND state='PREPARED'",
+                    (task["task_id"],),
+                ).rowcount
+            assert effect_claimed == 1 and task_claimed == 1
+            assert "SUCCEEDED" in wb.TRANSITIONS["RUNNING"]
             result = wb.EffectResult(1, task["effect_key"], task["task_id"], "SUCCEEDED", wb.utcnow(), wb.utcnow(), 0, None, None, {}, None)
             message = store.complete_effect(result)
             row = store.connection.execute("SELECT ack_token FROM outbox WHERE message_id=?", (message,)).fetchone()
@@ -240,7 +252,12 @@ def case_outbox_false_ack() -> dict[str, object]:
             assert not store.acknowledge("ack-forged")
             assert store.connection.execute("SELECT state FROM outbox WHERE message_id=?", (message,)).fetchone()[0] == "SENT"
             assert store.acknowledge(row["ack_token"])
-            return {"provider_send_is_ack": False, "forged_ack": "rejected", "exact_ack": "accepted"}
+            return {
+                "provider_send_is_ack": False,
+                "forged_ack": "rejected",
+                "exact_ack": "accepted",
+                "launch_path": "PREPARED->RUNNING->SUCCEEDED",
+            }
         finally:
             store.close()
 

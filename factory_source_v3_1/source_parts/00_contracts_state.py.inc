@@ -277,12 +277,25 @@ class CommandEnvelope:
     def as_dict(self) -> dict[str, Any]:
         return dataclasses.asdict(self)
 
+    def semantic_identity_projection(self) -> dict[str, Any]:
+        normalized_source = {
+            key: value for key, value in self.source.items() if key != "message_id"
+        }
+        return {
+            "protocol_version": self.protocol_version,
+            "project_id": self.project_id,
+            "conversation_id": self.conversation_id,
+            "action": self.action,
+            "payload": self.payload,
+            "idempotency_key": self.idempotency_key,
+            "preconditions": self.preconditions,
+            "source": normalized_source,
+        }
+
     @property
     def semantic_digest(self) -> str:
-        stable = self.as_dict()
-        for retry_specific in ("command_id", "issued_at", "deadline"):
-            stable.pop(retry_specific, None)
-        return sha256_bytes(canonical_json(stable).encode("utf-8"))
+        projection = self.semantic_identity_projection()
+        return sha256_bytes(canonical_json(projection).encode("utf-8"))
 
     def assert_not_expired(self, now: dt.datetime | None = None) -> None:
         now = now or dt.datetime.now(UTC)

@@ -587,6 +587,7 @@ class Coordinator:
                 environment_allowlist=list(self.config.environment_allowlist),
                 agent_adapters=self.config.agent_adapters,
                 created_at=utcnow(),
+                web_output_max_bytes=self.config.web_output_max_bytes,
             )
             effect = self.store.effect(task["effect_key"])
             atomic_json(Path(effect["request_path"]), request.as_dict())
@@ -634,7 +635,9 @@ class Coordinator:
         return launched
 
     def reconcile(self) -> list[dict[str, Any]]:
-        observations = RecoveryManager(self.store).reconcile()
+        observations = RecoveryManager(
+            self.store, self.config.launch_receipt_grace_seconds
+        ).reconcile()
         for observation in observations:
             self.store.observe("RECOVERY_DECISION", observation)
         return observations

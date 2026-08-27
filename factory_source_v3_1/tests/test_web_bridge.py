@@ -230,6 +230,22 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(schema_actions, wb.ALLOWED_ACTIONS)
         self.assertEqual(wb.effect_result_schema()["properties"]["status"]["enum"], ["SUCCEEDED", "FAILED", "CANCELLED"])
 
+    def test_output_ceiling_and_launch_grace_are_configurable_and_bounded(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "config.toml"
+            path.write_text(
+                "[bridge]\n"
+                "web_output_max_bytes = 5\n"
+                "launch_receipt_grace_seconds = 7.5\n",
+                encoding="utf-8",
+            )
+            cfg = wb.BridgeConfig.from_toml(path)
+            self.assertEqual(cfg.web_output_max_bytes, 5)
+            self.assertEqual(cfg.launch_receipt_grace_seconds, 7.5)
+            path.write_text("[bridge]\nweb_output_max_bytes = 0\n", encoding="utf-8")
+            with self.assertRaises(wb.ContractError):
+                wb.BridgeConfig.from_toml(path)
+
 
 class SupervisorControlTests(unittest.TestCase):
     def snapshot(
@@ -493,13 +509,64 @@ class StoreAndRecoveryTests(unittest.TestCase):
     def test_launch_gap_is_ambiguous_and_never_replayed(self) -> None:
         task = self.accept()["task"]
         with self.store.transaction() as tx:
-            tx.execute("UPDATE effects SET state='LAUNCHING' WHERE effect_key=?", (task["effect_key"],))
+            old = (dt.datetime.now(UTC) - dt.timedelta(seconds=10)).isoformat().replace("+00:00", "Z")
+            tx.execute(
+                "UPDATE effects SET state='LAUNCHING',updated_at=? WHERE effect_key=?",
+                (old, task["effect_key"]),
+            )
             tx.execute("UPDATE tasks SET state='RUNNING' WHERE task_id=?", (task["task_id"],))
         decisions = wb.RecoveryManager(self.store).reconcile()
         self.assertEqual(decisions[0]["decision"], "AMBIGUOUS_LAUNCH_GAP")
         self.assertEqual(self.store.task(task["task_id"])["state"], "AMBIGUOUS")
         self.assertEqual(self.store.effect(task["effect_key"])["state"], "AMBIGUOUS")
         self.assertEqual(wb.RecoveryManager(self.store).reconcile(), [])
+
+    def test_launch_without_receipt_waits_inside_grace_and_survives_restart(self) -> None:
+        task = self.accept()["task"]
+        with self.store.transaction() as tx:
+            tx.execute("UPDATE effects SET state='LAUNCHING',updated_at=? WHERE effect_key=?", (wb.utcnow(), task["effect_key"]))
+            tx.execute("UPDATE tasks SET state='RUNNING' WHERE task_id=?", (task["task_id"],))
+        first = wb.RecoveryManager(self.store, launch_receipt_grace_seconds=5).reconcile()
+        restarted = wb.RecoveryManager(self.store, launch_receipt_grace_seconds=5).reconcile()
+        self.assertEqual(first[0]["decision"], "AWAITING_START_RECEIPT")
+        self.assertEqual(restarted[0]["decision"], "AWAITING_START_RECEIPT")
+        self.assertEqual(self.store.effect(task["effect_key"])["state"], "LAUNCHING")
+        self.assertEqual(self.store.task(task["task_id"])["state"], "RUNNING")
+
+    def test_started_receipt_appearing_inside_grace_continues_running(self) -> None:
+        task = self.accept()["task"]
+        effect = self.store.effect(task["effect_key"])
+        with self.store.transaction() as tx:
+            tx.execute("UPDATE effects SET state='LAUNCHING',updated_at=? WHERE effect_key=?", (wb.utcnow(), task["effect_key"]))
+            tx.execute("UPDATE tasks SET state='RUNNING' WHERE task_id=?", (task["task_id"],))
+        self.assertEqual(
+            wb.RecoveryManager(self.store, launch_receipt_grace_seconds=5).reconcile()[0]["decision"],
+            "AWAITING_START_RECEIPT",
+        )
+        wb.atomic_json(Path(effect["started_path"]), {
+            "effect_key": task["effect_key"],
+            "task_id": task["task_id"],
+            "pid": os.getpid(),
+            "boot_id": wb.boot_id(),
+            "start_ticks": wb.process_start_ticks(os.getpid()),
+            "started_at": wb.utcnow(),
+        })
+        self.assertEqual(
+            wb.RecoveryManager(self.store, launch_receipt_grace_seconds=5).reconcile()[0]["decision"],
+            "STILL_RUNNING",
+        )
+        self.assertEqual(self.store.effect(task["effect_key"])["state"], "RUNNING")
+
+    def test_grace_never_authorizes_duplicate_worker(self) -> None:
+        task = self.accept()["task"]
+        with self.store.transaction() as tx:
+            tx.execute("UPDATE effects SET state='LAUNCHING',updated_at=? WHERE effect_key=?", (wb.utcnow(), task["effect_key"]))
+            tx.execute("UPDATE tasks SET state='RUNNING' WHERE task_id=?", (task["task_id"],))
+        coordinator = object.__new__(wb.Coordinator)
+        coordinator.store = self.store
+        with mock.patch.object(wb.subprocess, "Popen") as popen:
+            self.assertEqual(coordinator.spawn_prepared(limit=1), [])
+        popen.assert_not_called()
 
     def test_dead_started_worker_is_ambiguous(self) -> None:
         task = self.accept()["task"]
@@ -1380,6 +1447,45 @@ class EffectAdapterDoctorTests(unittest.TestCase):
             self.assertEqual(result.status, "SUCCEEDED")
             output = wb.ArtifactStore(state / "artifacts").get_bytes(result.stdout_artifact).decode()
             self.assertEqual(output, "agent:hello")
+            self.assertEqual(result.web_stdout, "agent:hello")
+            self.assertFalse(result.web_stdout_truncated)
+            self.assertEqual(
+                result.web_stdout_sha256,
+                wb.sha256_bytes(result.web_stdout.encode("utf-8")),
+            )
+            self.assertEqual(result.stdout_artifact, wb.sha256_bytes(output.encode("utf-8")))
+
+    def test_web_output_truncation_is_deterministic_utf8_safe_and_preserves_full_artifact(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            root = base / "project"
+            state = base / "state"
+            root.mkdir()
+            helper = root / "fake_agent.py"
+            helper.write_text(
+                "import pathlib,sys\n"
+                "pathlib.Path(sys.argv[1]).write_text('ab💥cd', encoding='utf-8')\n",
+                encoding="utf-8",
+            )
+            req = wb.EffectRequest(
+                1, "effect-agent", "task-agent", "p", "run_agent",
+                {"adapter": "fake", "prompt": "return marker"}, str(root), str(state), 20,
+                [Path(sys.executable).name], ["PATH", "HOME", "LANG", "TMPDIR"],
+                {"fake": {"argv": [sys.executable, str(helper), "{output_file}"]}},
+                wb.utcnow(), web_output_max_bytes=5,
+            )
+            first = wb.EffectExecutor(req).execute()
+            second = wb.EffectExecutor(req).execute()
+            self.assertEqual(first.web_stdout, "ab")
+            self.assertTrue(first.web_stdout_truncated)
+            self.assertEqual(first.web_stdout, second.web_stdout)
+            self.assertEqual(first.web_stdout_sha256, second.web_stdout_sha256)
+            self.assertEqual(first.web_stdout_sha256, wb.sha256_bytes(b"ab"))
+            self.assertEqual(
+                wb.ArtifactStore(state / "artifacts").get_bytes(first.stdout_artifact),
+                "ab💥cd".encode("utf-8"),
+            )
+            self.assertNotEqual(first.web_stdout_sha256, first.stdout_artifact)
 
     def test_doctor_probe_green_is_not_real_adapter_compatibility_green(self) -> None:
         """A successful executable probe must never read as adapter certification."""

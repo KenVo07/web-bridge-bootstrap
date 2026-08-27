@@ -304,6 +304,44 @@ class EffectExecutor:
         )
         return proc.returncode, proc.stdout, proc.stderr
 
+    def _terminal_result(
+        self,
+        started_at: str,
+        status: str,
+        exit_code: int | None,
+        stdout: str,
+        stderr: str,
+        data: dict[str, Any],
+        error: dict[str, Any] | None,
+    ) -> EffectResult:
+        stdout_digest = self.artifacts.put_text(stdout) if stdout else None
+        stderr_digest = self.artifacts.put_text(stderr) if stderr else None
+        web_stdout, web_stdout_truncated, web_stdout_sha256 = bounded_web_text(
+            stdout, self.request.web_output_max_bytes
+        )
+        web_stderr, web_stderr_truncated, web_stderr_sha256 = bounded_web_text(
+            stderr, self.request.web_output_max_bytes
+        )
+        return EffectResult(
+            PROTOCOL_VERSION,
+            self.request.effect_key,
+            self.request.task_id,
+            status,
+            started_at,
+            utcnow(),
+            exit_code,
+            stdout_digest,
+            stderr_digest,
+            data,
+            error,
+            web_stdout=web_stdout,
+            web_stdout_truncated=web_stdout_truncated,
+            web_stdout_sha256=web_stdout_sha256,
+            web_stderr=web_stderr,
+            web_stderr_truncated=web_stderr_truncated,
+            web_stderr_sha256=web_stderr_sha256,
+        )
+
     def execute(self) -> EffectResult:
         started_at = utcnow()
         try:
@@ -420,24 +458,19 @@ class EffectExecutor:
             else:
                 raise ContractError(f"unsupported effect action: {action}")
             status = "SUCCEEDED" if exit_code in (0, None) else "FAILED"
-            stdout_digest = self.artifacts.put_text(stdout) if stdout else None
-            stderr_digest = self.artifacts.put_text(stderr) if stderr else None
             error = None if status == "SUCCEEDED" else {"code": "PROCESS_EXIT", "message": f"process exited {exit_code}"}
-            return EffectResult(
-                PROTOCOL_VERSION, self.request.effect_key, self.request.task_id, status,
-                started_at, utcnow(), exit_code, stdout_digest, stderr_digest, data, error,
-            )
+            return self._terminal_result(started_at, status, exit_code, stdout, stderr, data, error)
         except subprocess.TimeoutExpired as exc:
-            return EffectResult(
-                PROTOCOL_VERSION, self.request.effect_key, self.request.task_id, "FAILED",
-                started_at, utcnow(), None, None, None, {},
-                {"code": "TIMEOUT", "message": str(exc)},
+            message = str(exc)
+            return self._terminal_result(
+                started_at, "FAILED", None, "", message, {},
+                {"code": "TIMEOUT", "message": message},
             )
         except BaseException as exc:
-            return EffectResult(
-                PROTOCOL_VERSION, self.request.effect_key, self.request.task_id, "FAILED",
-                started_at, utcnow(), None, None, None, {},
-                {"code": getattr(exc, "code", exc.__class__.__name__), "message": str(exc)},
+            message = str(exc)
+            return self._terminal_result(
+                started_at, "FAILED", None, "", message, {},
+                {"code": getattr(exc, "code", exc.__class__.__name__), "message": message},
             )
 
 
@@ -460,8 +493,15 @@ def run_effect_worker(request_path: Path) -> int:
 
 
 class RecoveryManager:
-    def __init__(self, store: Store):
+    def __init__(
+        self,
+        store: Store,
+        launch_receipt_grace_seconds: float = DEFAULT_LAUNCH_RECEIPT_GRACE_SECONDS,
+    ):
+        if not 0.05 <= launch_receipt_grace_seconds <= 60:
+            raise ContractError("launch receipt grace outside 0.05..60 seconds")
         self.store = store
+        self.launch_receipt_grace_seconds = float(launch_receipt_grace_seconds)
 
     def ingest_result_file(self, effect: sqlite3.Row) -> str:
         path = Path(effect["result_path"])
@@ -496,6 +536,18 @@ class RecoveryManager:
                 if effect["state"] == "PREPARED":
                     observations.append({"effect_key": effect["effect_key"], "decision": "SAFE_NOT_STARTED"})
                 else:
-                    self.store.mark_ambiguous(effect["effect_key"], "launch was authorized but no started receipt exists")
-                    observations.append({"effect_key": effect["effect_key"], "decision": "AMBIGUOUS_LAUNCH_GAP"})
+                    launch_age = (
+                        dt.datetime.now(UTC) - parse_utc(effect["updated_at"], "effect.updated_at")
+                    ).total_seconds()
+                    if launch_age < self.launch_receipt_grace_seconds:
+                        observations.append({
+                            "effect_key": effect["effect_key"],
+                            "decision": "AWAITING_START_RECEIPT",
+                        })
+                    else:
+                        self.store.mark_ambiguous(
+                            effect["effect_key"],
+                            "launch was authorized but no started receipt exists after bounded grace",
+                        )
+                        observations.append({"effect_key": effect["effect_key"], "decision": "AMBIGUOUS_LAUNCH_GAP"})
         return observations

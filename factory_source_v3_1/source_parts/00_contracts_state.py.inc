@@ -83,6 +83,10 @@ TRANSITIONS = {
 }
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+DEFAULT_WEB_OUTPUT_MAX_BYTES = 16_384
+MAX_WEB_OUTPUT_MAX_BYTES = 262_144
+DEFAULT_LAUNCH_RECEIPT_GRACE_SECONDS = 5.0
+EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 
 
 class BridgeError(RuntimeError):
@@ -382,6 +386,7 @@ class EffectRequest:
     environment_allowlist: list[str]
     agent_adapters: dict[str, Any]
     created_at: str
+    web_output_max_bytes: int = DEFAULT_WEB_OUTPUT_MAX_BYTES
 
     def as_dict(self) -> dict[str, Any]:
         return dataclasses.asdict(self)
@@ -398,6 +403,13 @@ class EffectRequest:
         timeout = obj["timeout_seconds"]
         if not isinstance(timeout, int) or not 1 <= timeout <= 86400:
             raise ContractError("timeout_seconds outside 1..86400")
+        web_output_max_bytes = obj["web_output_max_bytes"]
+        if (
+            not isinstance(web_output_max_bytes, int)
+            or isinstance(web_output_max_bytes, bool)
+            or not 1 <= web_output_max_bytes <= MAX_WEB_OUTPUT_MAX_BYTES
+        ):
+            raise ContractError(f"web_output_max_bytes outside 1..{MAX_WEB_OUTPUT_MAX_BYTES}")
         return cls(
             protocol_version=PROTOCOL_VERSION,
             effect_key=require_id(obj["effect_key"], "effect_key"),
@@ -412,7 +424,24 @@ class EffectRequest:
             environment_allowlist=list(obj["environment_allowlist"]),
             agent_adapters=require_object(obj["agent_adapters"], "agent_adapters"),
             created_at=str(obj["created_at"]),
+            web_output_max_bytes=web_output_max_bytes,
         )
+
+
+def bounded_web_text(text: str, max_bytes: int) -> tuple[str, bool, str]:
+    if not isinstance(text, str):
+        raise ContractError("Web-visible output must be text")
+    if (
+        not isinstance(max_bytes, int)
+        or isinstance(max_bytes, bool)
+        or not 1 <= max_bytes <= MAX_WEB_OUTPUT_MAX_BYTES
+    ):
+        raise ContractError(f"web output ceiling outside 1..{MAX_WEB_OUTPUT_MAX_BYTES}")
+    full = text.encode("utf-8")
+    truncated = len(full) > max_bytes
+    inline = full[:max_bytes].decode("utf-8", errors="ignore") if truncated else text
+    inline_bytes = inline.encode("utf-8")
+    return inline, truncated, sha256_bytes(inline_bytes)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -428,6 +457,12 @@ class EffectResult:
     stderr_artifact: str | None
     data: dict[str, Any]
     error: dict[str, Any] | None
+    web_stdout: str = ""
+    web_stdout_truncated: bool = False
+    web_stdout_sha256: str = EMPTY_SHA256
+    web_stderr: str = ""
+    web_stderr_truncated: bool = False
+    web_stderr_sha256: str = EMPTY_SHA256
 
     def as_dict(self) -> dict[str, Any]:
         return dataclasses.asdict(self)
@@ -443,6 +478,18 @@ class EffectResult:
             raise ContractError("unsupported effect result protocol")
         if obj["status"] not in {"SUCCEEDED", "FAILED", "CANCELLED"}:
             raise ContractError("invalid terminal result status")
+        for prefix in ("stdout", "stderr"):
+            inline = obj[f"web_{prefix}"]
+            truncated = obj[f"web_{prefix}_truncated"]
+            digest = obj[f"web_{prefix}_sha256"]
+            if not isinstance(inline, str) or len(inline.encode("utf-8")) > MAX_WEB_OUTPUT_MAX_BYTES:
+                raise ContractError(f"web_{prefix} exceeds bounded UTF-8 ceiling")
+            if not isinstance(truncated, bool):
+                raise ContractError(f"web_{prefix}_truncated must be boolean")
+            if not isinstance(digest, str) or not HEX64_RE.fullmatch(digest):
+                raise ContractError(f"web_{prefix}_sha256 must be a SHA-256 digest")
+            if sha256_bytes(inline.encode("utf-8")) != digest:
+                raise ContractError(f"web_{prefix}_sha256 does not match inline content")
         return cls(**dict(obj))
 
     def framed(self) -> str:
@@ -460,6 +507,8 @@ class BridgeConfig:
     effect_timeout_seconds: int
     agent_adapters: dict[str, Any]
     web: dict[str, Any]
+    launch_receipt_grace_seconds: float = DEFAULT_LAUNCH_RECEIPT_GRACE_SECONDS
+    web_output_max_bytes: int = DEFAULT_WEB_OUTPUT_MAX_BYTES
 
     @classmethod
     def default(cls, home: Path | None = None) -> "BridgeConfig":
@@ -475,6 +524,8 @@ class BridgeConfig:
             effect_timeout_seconds=3600,
             agent_adapters={},
             web={"transport": "spool", "dry_run": True},
+            launch_receipt_grace_seconds=DEFAULT_LAUNCH_RECEIPT_GRACE_SECONDS,
+            web_output_max_bytes=DEFAULT_WEB_OUTPUT_MAX_BYTES,
         )
 
     @classmethod
@@ -490,6 +541,14 @@ class BridgeConfig:
         timeout = int(bridge.get("effect_timeout_seconds", 3600))
         if not 1 <= timeout <= 86400:
             raise ContractError("effect_timeout_seconds outside 1..86400")
+        launch_grace = float(bridge.get(
+            "launch_receipt_grace_seconds", DEFAULT_LAUNCH_RECEIPT_GRACE_SECONDS
+        ))
+        if not 0.05 <= launch_grace <= 60:
+            raise ContractError("launch_receipt_grace_seconds outside 0.05..60")
+        web_output_max_bytes = int(bridge.get("web_output_max_bytes", DEFAULT_WEB_OUTPUT_MAX_BYTES))
+        if not 1 <= web_output_max_bytes <= MAX_WEB_OUTPUT_MAX_BYTES:
+            raise ContractError(f"web_output_max_bytes outside 1..{MAX_WEB_OUTPUT_MAX_BYTES}")
         return cls(
             state_dir=state,
             artifact_dir=artifact,
@@ -500,6 +559,8 @@ class BridgeConfig:
             effect_timeout_seconds=timeout,
             agent_adapters=require_object(data.get("agents", {}), "agents"),
             web=require_object(data.get("web", {"transport": "spool", "dry_run": True}), "web"),
+            launch_receipt_grace_seconds=launch_grace,
+            web_output_max_bytes=web_output_max_bytes,
         )
 
     @property

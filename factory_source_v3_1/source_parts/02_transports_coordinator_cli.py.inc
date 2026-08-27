@@ -691,16 +691,53 @@ class Coordinator:
         for row in self.store.outbox_pending(limit):
             payload = json.loads(row["payload_json"])
             framed = f"{RESULT_BEGIN}\n{canonical_json(payload)}\n{RESULT_END}"
-            transport.deliver(row["message_id"], framed)
+            try:
+                transport.deliver(row["message_id"], framed)
+            except BridgeError as exc:
+                # The transport refused to act on unprovable outbound state. It
+                # delivered nothing and marked nothing sent, so the durable row
+                # is unchanged and the exact same message stays deliverable once
+                # the browser is provable again. Stop this pass rather than
+                # continue against half-trusted DOM state.
+                raise TransportDeliveryError(
+                    str(exc),
+                    message_id=str(row["message_id"]),
+                    cause_code=getattr(exc, "code", exc.__class__.__name__),
+                    delivered=delivered,
+                ) from exc
             self.store.mark_sent(row["message_id"])
             delivered.append(row["message_id"])
         return delivered
 
     def tick(self, transport: Transport | None = None) -> dict[str, Any]:
+        """One cycle of durable work.
+
+        Recovery and launch remain fail-hard: a reconcile or spawn failure, and
+        any database/integrity/programming fault, still propagates. Only a
+        fail-closed outbound delivery refusal is converted into a structured
+        per-cycle ``delivery_error`` so daemon liveness does not depend on the
+        browser being provable. Nothing is marked delivered or acknowledged, no
+        effect is rerun, and the durable outbox row is preserved for retry.
+        """
+
         recovery = self.reconcile()
         launched = self.spawn_prepared(limit=1)
-        delivered = self.deliver_outbox(transport) if transport is not None else []
-        return {"recovery": recovery, "launched": launched, "delivered": delivered, "at": utcnow()}
+        delivered: list[str] = []
+        delivery_error: dict[str, Any] | None = None
+        if transport is not None:
+            try:
+                delivered = self.deliver_outbox(transport)
+            except TransportDeliveryError as exc:
+                delivered = list(exc.delivered)
+                delivery_error = exc.as_dict()
+                self.store.observe("DELIVERY_SUPPRESSED", delivery_error)
+        return {
+            "recovery": recovery,
+            "launched": launched,
+            "delivered": delivered,
+            "delivery_error": delivery_error,
+            "at": utcnow(),
+        }
 
 
 class BridgeDaemon:

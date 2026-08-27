@@ -187,6 +187,8 @@ Pass criteria: one user-authored send click, exact visible body, restart/reload 
 
 The browser transport performs explicit pull operations against one exact existing conversation page. It must resolve exactly one conversation container, at most one newest assistant-authored turn, one assistant identity node, and one assistant content node. If the target DOM collapses long assistant messages, configure one exact `inbound_disclosure_selector`; zero matches means no expansion, one is clicked before extraction, and multiple matches fail closed. Only the separately selected content node supplies frame text, so disclosure UI labels are excluded. It must not install a MutationObserver, scrape generic page content, navigate by poll, or treat the browser as durable truth.
 
+Every ChatGPT selector is empirical and drifts without notice. Re-qualify each one against the dedicated conversation before live use and after any provider UI change; the shipped values in `config.example.toml` are examples, not authority. As of 2026-08-27 on Chrome 146 the assistant content node is `[data-message-author-role="assistant"] div.markdown`; the earlier `[data-message-content-root="true"]` example matched zero nodes. A stale selector is a configuration fault and must be re-qualified, never accommodated by loosening frame parsing.
+
 Only this exact strict frame has supervisor authority:
 
 ```text

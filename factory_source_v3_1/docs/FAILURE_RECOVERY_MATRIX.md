@@ -63,6 +63,7 @@ The bridge prefers explicit ambiguity over unsafe replay. “Automatic replay”
 | Operator requests manual AMBIGUOUS resolution | Audit request plus evidence-backed terminal result | Accept only matching terminal result through resolution command | Attach evidence and rationale | Never edit rows directly; no replay | Terminal or remains AMBIGUOUS |
 | Factory verifier/red-team fails | Gate output and report | Block packaging/release | Fix source, add regression, rerun clean-copy gates | N/A | Factory FAIL |
 | Empirical seam untested | Missing target-host evidence | Keep disabled/dry-run/spool | Run prescribed probe/canary | N/A | YELLOW, not GREEN |
+| Outbound browser delivery cannot prove visible state | `transport.deliver` raises a bridge error | `TransportDeliveryError`: nothing delivered, nothing marked sent, nothing acknowledged | Structured per-cycle `delivery_error`; recovery, launch and inbound polling continue; same durable row retried when the browser is provable | None | YELLOW until the browser is provable |
 
 ## Manual ambiguity resolution rule
 

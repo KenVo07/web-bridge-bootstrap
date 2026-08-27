@@ -30,15 +30,20 @@ dry_run = true
 # composer_selector = "#prompt-textarea[contenteditable='true']"
 # send_selector = "button[data-testid='send-button']"
 # selector_timeout_ms = 30000
-# The selectors below are examples only. Empirically qualify them against the
-# dedicated conversation before live use. Inbound selects only the newest
-# assistant-authored supervisor turn; outbound verification selects only the
-# newest user-authored result turn. No background observer is installed.
+# The selectors below are examples only. ChatGPT DOM selectors are empirical and
+# drift without notice, so re-qualify every one of them against the dedicated
+# conversation before live use and re-check them after any provider UI change.
+# A stale selector must be treated as a configuration fault, never worked around
+# by loosening parsing. Inbound selects only the newest assistant-authored
+# supervisor turn; outbound verification selects only the newest user-authored
+# result turn. No background observer is installed.
 # logical_conversation_id = "<bridge-logical-conversation-id>"
 # conversation_selector = "main#main:visible"
 # inbound_message_selector = "xpath=(.//section[starts-with(@data-testid, 'conversation-turn-')][.//*[@data-message-author-role='assistant']])[last()]"
 # inbound_identity_selector = "[data-message-author-role='assistant']"
-# inbound_content_selector = "[data-message-author-role='assistant'] [data-message-content-root='true']"
+# Empirically qualified 2026-08-27 against Chrome 146. The former example
+# [data-message-content-root='true'] matched zero nodes and is no longer valid.
+# inbound_content_selector = "[data-message-author-role='assistant'] div.markdown"
 # Optional exact disclosure control inside that assistant turn. If one is
 # present, it is clicked before the content node is read; the UI label is never
 # included in the supervisor control text.

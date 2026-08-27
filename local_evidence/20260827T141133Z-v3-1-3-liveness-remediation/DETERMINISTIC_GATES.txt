@@ -1,0 +1,53 @@
+# V3.1.3 DETERMINISTIC GATES
+# recorded 2026-08-27T14:11:33Z on Linux 7.0.0-28-generic x86_64
+# python: Python 3.12.3
+
+$ python3 materialize.py
+  "schema": "web-bridge-materialization/v1",
+  "sha256": "44415cd72cadca4a954bd27b69f7220d59d5fca2bc492e4d2fb6cab5b83ad74b",
+  "target": "web_bridge.py"
+}
+exit=0
+
+$ python3 -m py_compile web_bridge.py materialize.py tests/test_web_bridge.py run_red_team.py verify_factory.py
+exit=0
+
+$ python3 -m unittest discover -s tests -v
+----------------------------------------------------------------------
+Ran 94 tests in 6.821s
+
+OK
+
+$ python3 run_red_team.py
+  "schema": "web-bridge-red-team/v1",
+  "status": "PASS",
+  "total": 15
+}
+exit=0
+
+$ python3 verify_factory.py --json factory/verification/FACTORY_VERIFICATION.json
+exit=0 factory_verification=PASS
+
+$ python3 -m unittest tests.test_web_bridge.DaemonOutboundLivenessTests -v
+test_conflicting_visible_result_still_fails_closed (tests.test_web_bridge.DaemonOutboundLivenessTests.test_conflicting_visible_result_still_fails_closed)
+9: a conflicting visible result is suppressed, never delivered. ... ok
+test_database_and_programming_faults_are_not_downgraded (tests.test_web_bridge.DaemonOutboundLivenessTests.test_database_and_programming_faults_are_not_downgraded)
+8: integrity and programming faults escape as themselves. ... ok
+test_exact_visible_result_still_yields_zero_click (tests.test_web_bridge.DaemonOutboundLivenessTests.test_exact_visible_result_still_yields_zero_click)
+10: an exact already-visible result delivers with zero interaction. ... ok
+test_launch_failure_still_fails_hard (tests.test_web_bridge.DaemonOutboundLivenessTests.test_launch_failure_still_fails_hard)
+7: spawn/launch faults are never downgraded. ... ok
+test_next_cycle_still_polls_and_processes_inbound (tests.test_web_bridge.DaemonOutboundLivenessTests.test_next_cycle_still_polls_and_processes_inbound)
+ok
+test_outbound_ambiguity_does_not_kill_one_cycle (tests.test_web_bridge.DaemonOutboundLivenessTests.test_outbound_ambiguity_does_not_kill_one_cycle)
+1, 2, 3: cycle survives; row stays PENDING; no duplicate effect. ... ok
+test_partial_batch_success_is_preserved_across_a_refusal (tests.test_web_bridge.DaemonOutboundLivenessTests.test_partial_batch_success_is_preserved_across_a_refusal)
+A refusal on a later row must not discard earlier real deliveries. ... ok
+test_recovery_failure_still_fails_hard (tests.test_web_bridge.DaemonOutboundLivenessTests.test_recovery_failure_still_fails_hard)
+6: reconcile faults are never downgraded. ... ok
+test_same_durable_result_delivers_once_browser_is_provable (tests.test_web_bridge.DaemonOutboundLivenessTests.test_same_durable_result_delivers_once_browser_is_provable)
+5: the identical durable message delivers later, exactly once. ... ok
+test_suppressed_delivery_is_never_acked_and_is_observed (tests.test_web_bridge.DaemonOutboundLivenessTests.test_suppressed_delivery_is_never_acked_and_is_observed)
+Suppression must not resemble success anywhere in durable state. ... ok
+Ran 10 tests in 1.701s
+OK

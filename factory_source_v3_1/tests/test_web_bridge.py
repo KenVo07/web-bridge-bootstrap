@@ -976,6 +976,224 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(self.coordinator.store.task(accepted["task"]["task_id"])["state"], "PREPARED")
 
 
+class AmbiguousOutboundTransport:
+    """Transport whose outbound provability is switchable.
+
+    ``ambiguous`` reproduces the empirically observed V3.1.2 class: deliver
+    refuses with a bridge error because the visible outbound state cannot be
+    proven. It never records a delivery in that mode. ``already_visible`` models
+    the exact-result case, which delivers with zero clicks.
+    """
+
+    def __init__(self) -> None:
+        self.ambiguous = True
+        self.already_visible = False
+        self.controls: list[wb.TransportControl] = []
+        self.delivered: list[tuple[str, str]] = []
+        self.poll_calls = 0
+        self.clicks = 0
+        self.deliver_error: BaseException | None = None
+        self.fail_on: str | None = None
+
+    def poll_controls(self, limit: int = 100) -> list[wb.TransportControl]:
+        self.poll_calls += 1
+        return list(self.controls)[:limit]
+
+    def deliver(self, message_id: str, framed_result: str) -> None:
+        if self.deliver_error is not None:
+            error, self.deliver_error = self.deliver_error, None
+            raise error
+        if self.fail_on is not None and message_id == self.fail_on:
+            raise wb.StateError(f"expected at most one outbound user message match; got 2")
+        if self.ambiguous:
+            raise wb.StateError("expected at most one outbound user message match; got 2")
+        if not self.already_visible:
+            self.clicks += 1
+        self.delivered.append((message_id, framed_result))
+
+
+class DaemonOutboundLivenessTests(unittest.TestCase):
+    """V3.1.3: a fail-closed outbound refusal must not cost daemon liveness.
+
+    Only ``transport.deliver`` refusals become a structured per-cycle
+    ``delivery_error``. Recovery, launch, database and programming faults stay
+    fail-hard, and nothing is ever marked delivered or acknowledged.
+    """
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.root = self.base / "repo"
+        init_git(self.root)
+        self.config = config_for(self.base, self.root)
+        self.coordinator = wb.Coordinator(self.config)
+        self.coordinator.register_project("project-1", self.root, "factory/test")
+
+    def tearDown(self) -> None:
+        self.coordinator.close()
+        self.tmp.cleanup()
+
+    def pending_result(self, command_id: str = "cmd-1", idempotency_key: str = "idem-1") -> str:
+        """Drive one command to a terminal result with a PENDING outbox row."""
+        accepted = self.coordinator.dispatch_text(
+            command(command_id=command_id, idempotency_key=idempotency_key,
+                    action="git_status", payload={}).framed())
+        task = accepted["task"]
+        with self.coordinator.store.transaction() as tx:
+            tx.execute("UPDATE effects SET state='LAUNCHING' WHERE effect_key=?",
+                       (task["effect_key"],))
+            tx.execute("UPDATE tasks SET state='RUNNING' WHERE task_id=?", (task["task_id"],))
+        result = wb.EffectResult(
+            1, str(task["effect_key"]), str(task["task_id"]), "SUCCEEDED",
+            wb.utcnow(), wb.utcnow(), 0, None, None, {"ok": True}, None,
+        )
+        return self.coordinator.store.complete_effect(result)
+
+    def outbox_state(self, message_id: str) -> str:
+        return str(self.coordinator.store.connection.execute(
+            "SELECT state FROM outbox WHERE message_id=?", (message_id,)).fetchone()["state"])
+
+    def counts(self) -> tuple[int, int]:
+        c = self.coordinator.store.connection
+        return (c.execute("SELECT COUNT(*) n FROM effects").fetchone()["n"],
+                c.execute("SELECT COUNT(*) n FROM tasks").fetchone()["n"])
+
+    def test_outbound_ambiguity_does_not_kill_one_cycle(self) -> None:
+        """1, 2, 3: cycle survives; row stays PENDING; no duplicate effect."""
+        message_id = self.pending_result()
+        before = self.counts()
+        transport = AmbiguousOutboundTransport()
+        daemon = wb.BridgeDaemon(self.coordinator, transport, 0.05)
+        out = daemon.one_cycle()
+        self.assertIsNotNone(out["delivery_error"])
+        self.assertEqual(out["delivery_error"]["code"], "TRANSPORT_DELIVERY_ERROR")
+        self.assertEqual(out["delivery_error"]["cause_code"], "STATE_ERROR")
+        self.assertEqual(out["delivery_error"]["message_id"], message_id)
+        self.assertEqual(out["delivered"], [])
+        self.assertEqual(self.outbox_state(message_id), "PENDING")
+        self.assertEqual(self.counts(), before)
+
+    def test_next_cycle_still_polls_and_processes_inbound(self) -> None:
+        """4: inbound work continues while outbound stays unprovable."""
+        self.pending_result()
+        transport = AmbiguousOutboundTransport()
+        transport.controls = [wb.TransportControl(
+            conversation_id="conversation-2", ack_token=None,
+            command_text=command(
+                command_id="cmd-live", idempotency_key="idem-live",
+                conversation_id="conversation-2", action="git_status", payload={},
+            ).framed(),
+            provider_message_id="assistant-live", author_role="assistant")]
+        daemon = wb.BridgeDaemon(self.coordinator, transport, 0.05)
+        daemon.one_cycle()
+        second = daemon.one_cycle()
+        self.assertGreaterEqual(transport.poll_calls, 2)
+        self.assertTrue(any(a.get("command") for a in second["accepted"]))
+        self.assertIsNotNone(second["delivery_error"])
+
+    def test_same_durable_result_delivers_once_browser_is_provable(self) -> None:
+        """5: the identical durable message delivers later, exactly once."""
+        message_id = self.pending_result()
+        transport = AmbiguousOutboundTransport()
+        daemon = wb.BridgeDaemon(self.coordinator, transport, 0.05)
+        daemon.one_cycle()
+        self.assertEqual(self.outbox_state(message_id), "PENDING")
+        transport.ambiguous = False
+        out = daemon.one_cycle()
+        self.assertIsNone(out["delivery_error"])
+        self.assertEqual(out["delivered"], [message_id])
+        self.assertEqual(self.outbox_state(message_id), "SENT")
+        self.assertEqual([m for m, _ in transport.delivered], [message_id])
+        again = daemon.one_cycle()
+        self.assertEqual(len([m for m, _ in transport.delivered if m == message_id]), 2)
+        self.assertEqual(again["delivered"], [message_id])
+        self.assertEqual(self.outbox_state(message_id), "SENT")
+
+    def test_recovery_failure_still_fails_hard(self) -> None:
+        """6: reconcile faults are never downgraded."""
+        self.pending_result()
+        transport = AmbiguousOutboundTransport()
+        daemon = wb.BridgeDaemon(self.coordinator, transport, 0.05)
+        with mock.patch.object(wb.Coordinator, "reconcile", side_effect=wb.StateError("recovery boom")):
+            with self.assertRaises(wb.StateError):
+                daemon.one_cycle()
+
+    def test_launch_failure_still_fails_hard(self) -> None:
+        """7: spawn/launch faults are never downgraded."""
+        self.coordinator.dispatch_text(command().framed())
+        transport = AmbiguousOutboundTransport()
+        daemon = wb.BridgeDaemon(self.coordinator, transport, 0.05)
+        with mock.patch.object(wb.subprocess, "Popen", side_effect=OSError("launch boom")):
+            with self.assertRaises(OSError):
+                daemon.one_cycle()
+
+    def test_database_and_programming_faults_are_not_downgraded(self) -> None:
+        """8: integrity and programming faults escape as themselves."""
+        self.pending_result()
+        transport = AmbiguousOutboundTransport()
+        transport.ambiguous = False
+        daemon = wb.BridgeDaemon(self.coordinator, transport, 0.05)
+        with mock.patch.object(wb.Store, "mark_sent", side_effect=sqlite3.OperationalError("disk I/O error")):
+            with self.assertRaises(sqlite3.OperationalError):
+                daemon.one_cycle()
+        transport.deliver_error = TypeError("programming fault")
+        with self.assertRaises(TypeError):
+            daemon.one_cycle()
+
+    def test_conflicting_visible_result_still_fails_closed(self) -> None:
+        """9: a conflicting visible result is suppressed, never delivered."""
+        message_id = self.pending_result()
+        transport = AmbiguousOutboundTransport()
+        transport.deliver_error = wb.StateError(f"conflicting visible result for {message_id}")
+        daemon = wb.BridgeDaemon(self.coordinator, transport, 0.05)
+        out = daemon.one_cycle()
+        self.assertEqual(out["delivered"], [])
+        self.assertIn("conflicting visible result", out["delivery_error"]["message"])
+        self.assertEqual(self.outbox_state(message_id), "PENDING")
+        self.assertEqual(transport.delivered, [])
+
+    def test_exact_visible_result_still_yields_zero_click(self) -> None:
+        """10: an exact already-visible result delivers with zero interaction."""
+        message_id = self.pending_result()
+        transport = AmbiguousOutboundTransport()
+        transport.ambiguous = False
+        transport.already_visible = True
+        daemon = wb.BridgeDaemon(self.coordinator, transport, 0.05)
+        out = daemon.one_cycle()
+        self.assertIsNone(out["delivery_error"])
+        self.assertEqual(out["delivered"], [message_id])
+        self.assertEqual(transport.clicks, 0)
+        self.assertEqual(self.outbox_state(message_id), "SENT")
+
+    def test_suppressed_delivery_is_never_acked_and_is_observed(self) -> None:
+        """Suppression must not resemble success anywhere in durable state."""
+        message_id = self.pending_result()
+        row = self.coordinator.store.connection.execute(
+            "SELECT ack_token FROM outbox WHERE message_id=?", (message_id,)).fetchone()
+        transport = AmbiguousOutboundTransport()
+        daemon = wb.BridgeDaemon(self.coordinator, transport, 0.05)
+        daemon.one_cycle()
+        self.assertFalse(self.coordinator.store.acknowledge(str(row["ack_token"]), "conversation-1"))
+        self.assertEqual(self.outbox_state(message_id), "PENDING")
+        observed = self.coordinator.store.connection.execute(
+            "SELECT COUNT(*) n FROM observations WHERE kind='DELIVERY_SUPPRESSED'").fetchone()["n"]
+        self.assertEqual(observed, 1)
+
+    def test_partial_batch_success_is_preserved_across_a_refusal(self) -> None:
+        """A refusal on a later row must not discard earlier real deliveries."""
+        first = self.pending_result()
+        second = self.pending_result(command_id="cmd-2", idempotency_key="idem-2")
+        transport = AmbiguousOutboundTransport()
+        transport.ambiguous = False
+        transport.fail_on = second
+        daemon = wb.BridgeDaemon(self.coordinator, transport, 0.05)
+        out = daemon.one_cycle()
+        self.assertEqual(out["delivered"], [first])
+        self.assertEqual(out["delivery_error"]["message_id"], second)
+        self.assertEqual(self.outbox_state(first), "SENT")
+        self.assertEqual(self.outbox_state(second), "PENDING")
+
+
 class ArtifactPackageTransportTests(unittest.TestCase):
     def test_artifact_corruption_is_detected(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -1446,7 +1664,7 @@ class PlaywrightInboundTests(unittest.TestCase):
             ),
             "identity": "[data-message-author-role='assistant']",
             "content": (
-                "[data-message-author-role='assistant'] [data-message-content-root='true']"
+                "[data-message-author-role='assistant'] div.markdown"
             ),
             "disclosure": "button[data-testid='assistant-message-disclosure']",
             "composer": "#prompt-textarea[contenteditable='true']",

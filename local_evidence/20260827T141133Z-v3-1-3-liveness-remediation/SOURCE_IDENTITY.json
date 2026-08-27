@@ -1,0 +1,57 @@
+{
+  "gates": {
+    "daemon_outbound_liveness_regressions": "10/10 PASS",
+    "factory_verifier": "PASS",
+    "materialize": "PASS",
+    "py_compile": "PASS",
+    "red_team": "15/15 PASS",
+    "unit_tests": "94/94 PASS"
+  },
+  "materialized_web_bridge_sha256": "44415cd72cadca4a954bd27b69f7220d59d5fca2bc492e4d2fb6cab5b83ad74b",
+  "recorded_at": "2026-08-27T14:12:38.670033Z",
+  "remediation_branch": "factory/remediation-v3-1-3-20260827",
+  "schema": "web-bridge-source-identity/v1",
+  "source_files": {
+    "config.example.toml": {
+      "sha256": "f17078a972a1e68faa0cac3916c506bae533b9f269242bff8b7489e688d1a513",
+      "size": 3071
+    },
+    "materialize.py": {
+      "sha256": "c97977efd8f69eafdcee616f36b9c82f71379c98321a5eddd3c35a061114682c",
+      "size": 1469
+    },
+    "pyproject.toml": {
+      "sha256": "8a04dba3a526aa4829e0a090561e68721aebfe0af8687f09fec77d0b0bb17e1b",
+      "size": 415
+    },
+    "run_red_team.py": {
+      "sha256": "57fdd33e97835c61bef4f91500b163a116e8fb54de63f59fcc854d35bcdfcf81",
+      "size": 20576
+    },
+    "source_parts/00_contracts_state.py.inc": {
+      "sha256": "3d272bd26fe1c1fbca75f8c1626617067f49106588e8876ab09f8b009dce00ad",
+      "size": 52217
+    },
+    "source_parts/01_effects_packages_recovery.py.inc": {
+      "sha256": "a425366007e0d3588b8c1c78148bcac4a9d53b3de4c9865971f7c90193f9e96c",
+      "size": 29533
+    },
+    "source_parts/02_transports_coordinator_cli.py.inc": {
+      "sha256": "bd2a9b15a20be1ca00e384e28d4a0df015e0e2345be1f3b3bc009a2118058fc4",
+      "size": 48957
+    },
+    "tests/test_web_bridge.py": {
+      "sha256": "a1840ae88caf92f0767f75c0fd6e8c74ff71e2272a877dbea853217f48a63a00",
+      "size": 94367
+    },
+    "verify_factory.py": {
+      "sha256": "e110281ddf5eca53eec58338165fedcb8b86c208f12dc2922921e40d5f1af7b8",
+      "size": 12810
+    }
+  },
+  "v3_1_2_autonomous_evidence_head": "689f1f00b05f3b453e95b7a29a2fc54c481ec0dc",
+  "v3_1_2_autonomous_evidence_tree": "42fcd56e774f46caa351d821c2d409d50b37b3f6",
+  "v3_1_2_base_head": "e6aa727e925cebad878b2521e069e74dcc1f46df",
+  "v3_1_2_base_tree": "85ca466d79a314cb1c72c6ecb8a6aa40e00c2cbd",
+  "version": "3.1.3"
+}

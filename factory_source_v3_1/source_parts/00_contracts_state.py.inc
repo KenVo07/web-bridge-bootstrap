@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Web Bridge Bootstrap V3.1.2.
+"""Web Bridge Bootstrap V3.1.3.
 
 A dependency-free local bridge core built around strict framed commands, SQLite
 WAL durability, exact-once effect authorization, detached workers, immutable
@@ -33,7 +33,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Protocol, Sequence
 
-VERSION = "3.1.2"
+VERSION = "3.1.3"
 PROTOCOL_VERSION = 1
 COMMAND_BEGIN = "<<<WEB_BRIDGE_COMMAND_V1>>>"
 COMMAND_END = "<<<END_WEB_BRIDGE_COMMAND_V1>>>"
@@ -111,6 +111,44 @@ class CapacityError(BridgeError):
 
 class AmbiguousEffectError(BridgeError):
     code = "AMBIGUOUS_EFFECT"
+
+
+class TransportDeliveryError(BridgeError):
+    """One outbound delivery attempt failed fail-closed and stays retryable.
+
+    Raised only when ``transport.deliver`` itself refuses to act because the
+    outbound browser state could not be proven: nothing was delivered, nothing
+    was marked sent, and the durable outbox row is untouched. It is deliberately
+    never raised for database, integrity, recovery, launch, or programming
+    faults, so a daemon may treat exactly this class as a nonfatal per-cycle
+    delivery error without downgrading anything else.
+
+    ``delivered`` carries the message IDs already delivered and marked sent in
+    the same pass, so a partial success is never lost by the failure.
+    """
+
+    code = "TRANSPORT_DELIVERY_ERROR"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        message_id: str,
+        cause_code: str,
+        delivered: Sequence[str] = (),
+    ):
+        super().__init__(message)
+        self.message_id = message_id
+        self.cause_code = cause_code
+        self.delivered = list(delivered)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "code": self.code,
+            "cause_code": self.cause_code,
+            "message_id": self.message_id,
+            "message": str(self),
+        }
 
 
 def utcnow() -> str:

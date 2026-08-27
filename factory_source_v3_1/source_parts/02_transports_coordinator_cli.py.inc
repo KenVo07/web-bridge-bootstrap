@@ -12,9 +12,7 @@ class TransportControl:
 
 class Transport(Protocol):
     def poll_controls(self, limit: int = 100) -> list[TransportControl]: ...
-    def poll_commands(self, limit: int = 100) -> list[str]: ...
     def deliver(self, message_id: str, framed_result: str) -> None: ...
-    def poll_ack_tokens(self) -> list[str]: ...
 
 
 class SpoolTransport:
@@ -51,6 +49,16 @@ class SpoolTransport:
                 continue
             commands.append(data)
         return commands
+
+    def poll_controls(self, limit: int = 100) -> list[TransportControl]:
+        controls = [
+            TransportControl(None, token, None) for token in self.poll_ack_tokens()
+        ]
+        remaining = max(0, limit - len(controls))
+        controls.extend(
+            TransportControl(None, None, raw) for raw in self.poll_commands(remaining)
+        )
+        return controls[:limit]
 
     def deliver(self, message_id: str, framed_result: str) -> None:
         require_id(message_id, "message_id")
@@ -207,29 +215,72 @@ def bounded_inbound_controls(
 
 
 class PlaywrightChatGPTTransport:
-    """Optional live transport with explicit, machine-local selector authority.
-
-    Core correctness never depends on this class. It can probe and deliver on a
-    target machine through either an explicit persistent profile or CDP attachment.
-    Provider receipt
-    is recorded as an observation only; it does not become ACKED until the exact
-    bridge ack token is observed through an independently configured ack probe.
-    """
+    """Bounded ChatGPT transport attached to operator-owned Chrome over CDP only."""
 
     def __init__(self, profile: Mapping[str, Any], *, dry_run: bool = True):
         self.profile = dict(profile)
         self.dry_run = dry_run
-        required = {"conversation_url", "composer_selector", "send_selector"}
-        if "cdp_endpoint" not in self.profile:
-            required.add("user_data_dir")
+        required = {
+            "cdp_endpoint", "conversation_url", "conversation_selector",
+            "inbound_message_selector", "inbound_identity_selector",
+            "inbound_content_selector", "outbound_message_selector",
+            "outbound_identity_selector", "outbound_content_selector",
+            "logical_conversation_id", "composer_selector", "send_selector",
+        }
         missing = required - set(self.profile)
         if missing:
             raise ContractError(f"selector profile missing: {sorted(missing)}")
+        if str(self.profile["cdp_endpoint"]) != "http://127.0.0.1:9222":
+            raise ContractError("Playwright operational transport requires loopback CDP at http://127.0.0.1:9222")
 
     def _cdp_page(self, browser: Any) -> tuple[Any | None, int]:
         target = str(self.profile["conversation_url"])
         pages = [page for context in browser.contexts for page in context.pages if page.url == target]
         return (pages[0] if len(pages) == 1 else None, len(pages))
+
+    def _with_cdp_page(self, operation: Any) -> Any:
+        from playwright.sync_api import sync_playwright  # type: ignore
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.connect_over_cdp(str(self.profile["cdp_endpoint"]))
+            page, page_count = self._cdp_page(browser)
+            if page_count != 1 or page is None:
+                raise StateError(f"expected exactly one configured browser page; got {page_count}")
+            return operation(page)
+
+    def _message_snapshot(
+        self,
+        page: Any,
+        message_selector: str,
+        identity_selector: str,
+        content_selector: str,
+    ) -> InboundBrowserSnapshot:
+        conversation = page.locator(str(self.profile["conversation_selector"]))
+        conversation_count = conversation.count()
+        if conversation_count != 1:
+            return InboundBrowserSnapshot(1, conversation_count, 0, 0, 0, "", None, None)
+        message = conversation.locator(message_selector)
+        message_count = message.count()
+        if message_count != 1:
+            return InboundBrowserSnapshot(1, conversation_count, message_count, 0, 0, "", None, None)
+        identity = message.locator(identity_selector)
+        identity_count = identity.count()
+        content = message.locator(content_selector)
+        content_count = content.count()
+        if identity_count != 1 or content_count != 1:
+            return InboundBrowserSnapshot(
+                1, conversation_count, message_count, identity_count, content_count, "", None, None
+            )
+        return InboundBrowserSnapshot(
+            1,
+            conversation_count,
+            message_count,
+            identity_count,
+            content_count,
+            content.inner_text(),
+            identity.get_attribute("data-message-id"),
+            identity.get_attribute("data-message-author-role"),
+        )
 
     def probe(self) -> dict[str, Any]:
         try:
@@ -249,88 +300,104 @@ class PlaywrightChatGPTTransport:
     def deliver(self, message_id: str, framed_result: str) -> None:
         if self.dry_run:
             raise StateError("Playwright transport is dry-run; no message sent")
-        from playwright.sync_api import sync_playwright  # type: ignore
-        if "cdp_endpoint" in self.profile:
-            with sync_playwright() as p:
-                browser = p.chromium.connect_over_cdp(str(self.profile["cdp_endpoint"]))
-                page, page_count = self._cdp_page(browser)
-                if page_count != 1 or page is None:
-                    raise StateError(f"expected exactly one configured browser page; got {page_count}")
-                composer = page.locator(str(self.profile["composer_selector"]))
-                if composer.count() != 1:
-                    raise StateError(f"expected exactly one composer; got {composer.count()}")
-                composer.wait_for(state="visible", timeout=int(self.profile.get("selector_timeout_ms", 30000)))
-                composer.fill(framed_result)
-                sender = page.locator(str(self.profile["send_selector"]))
-                if sender.count() != 1:
-                    raise StateError(f"expected exactly one send control; got {sender.count()}")
-                sender.wait_for(state="visible", timeout=int(self.profile.get("selector_timeout_ms", 30000)))
-                sender.click()
-                page.wait_for_timeout(int(self.profile.get("post_send_wait_ms", 1500)))
-            return
-        user_data = Path(os.path.expanduser(str(self.profile["user_data_dir"]))).resolve()
-        user_data.mkdir(parents=True, exist_ok=True)
-        with sync_playwright() as p:
-            context = p.chromium.launch_persistent_context(str(user_data), headless=bool(self.profile.get("headless", False)))
+        require_id(message_id, "message_id")
+        body = strict_json_loads(extract_single_frame(framed_result, RESULT_BEGIN, RESULT_END))
+        if not isinstance(body, dict) or body.get("message_id") != message_id:
+            raise ContractError("framed result message_id does not match durable delivery identity")
+
+        def operate(page: Any) -> None:
+            if self._outbound_state(page, message_id, framed_result) == "EXACT":
+                return
+            timeout_ms = int(self.profile.get("selector_timeout_ms", 30000))
+            composer = page.locator(str(self.profile["composer_selector"]))
+            if composer.count() != 1:
+                raise StateError(f"expected exactly one composer; got {composer.count()}")
+            composer.wait_for(state="visible", timeout=timeout_ms)
+            composer.fill(framed_result)
+            sender = page.locator(str(self.profile["send_selector"]))
+            if sender.count() != 1:
+                raise StateError(f"expected exactly one send control; got {sender.count()}")
+            sender.wait_for(state="visible", timeout=timeout_ms)
+            sender.click()
+            deadline = time.monotonic() + timeout_ms / 1000
+            while True:
+                if self._outbound_state(page, message_id, framed_result) == "EXACT":
+                    return
+                if time.monotonic() >= deadline:
+                    raise StateError("intended user-authored result did not become exactly visible")
+                page.wait_for_timeout(100)
+
+        self._with_cdp_page(operate)
+
+    def _outbound_state(self, page: Any, message_id: str, framed_result: str) -> str:
+        snapshot = self._message_snapshot(
+            page,
+            str(self.profile["outbound_message_selector"]),
+            str(self.profile["outbound_identity_selector"]),
+            str(self.profile["outbound_content_selector"]),
+        )
+        if snapshot.conversation_match_count != 1:
+            raise StateError(
+                f"expected exactly one configured conversation container; got {snapshot.conversation_match_count}"
+            )
+        if snapshot.message_match_count == 0:
+            return "ABSENT"
+        if snapshot.message_match_count != 1:
+            raise StateError(f"expected at most one outbound user message match; got {snapshot.message_match_count}")
+        if snapshot.identity_match_count != 1:
+            raise StateError(f"expected exactly one outbound user identity match; got {snapshot.identity_match_count}")
+        if snapshot.content_match_count != 1:
+            raise StateError(f"expected exactly one outbound user content match; got {snapshot.content_match_count}")
+        if snapshot.author_role != "user":
+            raise SecurityError(f"outbound result must be user-authored; got {snapshot.author_role!r}")
+        visible = _normalized_browser_text(snapshot.text)
+        expected = _normalized_browser_text(framed_result)
+        if visible == expected:
+            return "EXACT"
+        if RESULT_BEGIN in visible or RESULT_END in visible:
             try:
-                page = context.pages[0] if context.pages else context.new_page()
-                page.goto(str(self.profile["conversation_url"]), wait_until="domcontentloaded")
-                composer = page.locator(str(self.profile["composer_selector"])).first
-                composer.wait_for(state="visible", timeout=int(self.profile.get("selector_timeout_ms", 30000)))
-                composer.fill(framed_result)
-                page.locator(str(self.profile["send_selector"])).first.click()
-                page.wait_for_timeout(int(self.profile.get("post_send_wait_ms", 1500)))
-            finally:
-                context.close()
+                observed = strict_json_loads(extract_single_frame(visible, RESULT_BEGIN, RESULT_END))
+            except ContractError as exc:
+                if message_id in visible:
+                    raise StateError(f"conflicting visible result for {message_id}") from exc
+                raise
+            if isinstance(observed, dict) and observed.get("message_id") == message_id:
+                raise StateError(f"conflicting visible result for {message_id}")
+        return "ABSENT"
+
+    def poll_controls(self, limit: int = 100) -> list[TransportControl]:
+        def operate(page: Any) -> list[TransportControl]:
+            snapshot = self._message_snapshot(
+                page,
+                str(self.profile["inbound_message_selector"]),
+                str(self.profile["inbound_identity_selector"]),
+                str(self.profile["inbound_content_selector"]),
+            )
+            return bounded_inbound_controls(
+                snapshot, str(self.profile["logical_conversation_id"])
+            )[:limit]
+
+        return self._with_cdp_page(operate)
 
     def poll_commands(self, limit: int = 100) -> list[str]:
-        required = {
-            "cdp_endpoint", "conversation_selector", "inbound_message_selector",
-            "inbound_identity_selector", "inbound_content_selector", "logical_conversation_id",
-        }
-        missing = required - set(self.profile)
-        if missing:
-            raise ContractError(f"inbound selector profile missing: {sorted(missing)}")
-        from playwright.sync_api import sync_playwright  # type: ignore
-        with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(str(self.profile["cdp_endpoint"]))
-            page, page_count = self._cdp_page(browser)
-            if page is None:
-                snapshot = InboundBrowserSnapshot(page_count, 0, 0, 0, 0, "", None)
-            else:
-                conversation = page.locator(str(self.profile["conversation_selector"]))
-                conversation_count = conversation.count()
-                if conversation_count != 1:
-                    snapshot = InboundBrowserSnapshot(page_count, conversation_count, 0, 0, 0, "", None)
-                else:
-                    message = conversation.locator(str(self.profile["inbound_message_selector"]))
-                    message_count = message.count()
-                    if message_count != 1:
-                        snapshot = InboundBrowserSnapshot(
-                            page_count, conversation_count, message_count, 0, 0, "", None
-                        )
-                    else:
-                        identity = message.locator(str(self.profile["inbound_identity_selector"]))
-                        identity_count = identity.count()
-                        content = message.locator(str(self.profile["inbound_content_selector"]))
-                        content_count = content.count()
-                        if identity_count != 1 or content_count != 1:
-                            snapshot = InboundBrowserSnapshot(
-                                page_count, conversation_count, message_count, identity_count,
-                                content_count, "", None,
-                            )
-                        else:
-                            snapshot = InboundBrowserSnapshot(
-                                page_count, conversation_count, message_count, identity_count,
-                                content_count, content.inner_text(),
-                                identity.get_attribute("data-message-id"),
-                            )
-        return bounded_inbound_commands(
-            snapshot, str(self.profile["logical_conversation_id"])
-        )[:limit]
+        return [
+            control.command_text for control in self.poll_controls(limit)
+            if control.command_text is not None
+        ]
 
     def poll_ack_tokens(self) -> list[str]:
-        return []
+        raise StateError("Playwright ACKs must be consumed causally through poll_controls")
+
+
+def create_transport(config: BridgeConfig) -> Transport:
+    transport = str(config.web.get("transport", "spool"))
+    if transport == "spool":
+        return SpoolTransport(config.state_dir / "spool")
+    if transport == "playwright":
+        return PlaywrightChatGPTTransport(
+            config.web, dry_run=bool(config.web.get("dry_run", True))
+        )
+    raise ContractError(f"unsupported web transport: {transport}")
 
 
 class Doctor:
@@ -580,8 +647,6 @@ class Coordinator:
             transport.deliver(row["message_id"], framed)
             self.store.mark_sent(row["message_id"])
             delivered.append(row["message_id"])
-        for token in transport.poll_ack_tokens():
-            self.store.acknowledge(token)
         return delivered
 
     def tick(self, transport: Transport | None = None) -> dict[str, Any]:
@@ -604,9 +669,14 @@ class BridgeDaemon:
     def one_cycle(self) -> dict[str, Any]:
         accepted: list[dict[str, Any]] = []
         rejected: list[dict[str, Any]] = []
-        for raw in self.transport.poll_commands():
+        try:
+            controls = self.transport.poll_controls()
+        except Exception as exc:
+            controls = []
+            rejected.append({"code": getattr(exc, "code", exc.__class__.__name__), "message": str(exc)})
+        for control in controls:
             try:
-                accepted.append(self.coordinator.dispatch_text(raw))
+                accepted.append(self.coordinator.process_control(control))
             except Exception as exc:
                 rejected.append({"code": getattr(exc, "code", exc.__class__.__name__), "message": str(exc)})
         tick = self.coordinator.tick(self.transport)
@@ -777,10 +847,10 @@ def cli(argv: Sequence[str] | None = None) -> int:
             text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
             print(json.dumps(coordinator.dispatch_text(text), indent=2, sort_keys=True))
         elif args.command == "tick":
-            transport = SpoolTransport(config.state_dir / "spool")
+            transport = create_transport(config)
             print(json.dumps(coordinator.tick(transport), indent=2, sort_keys=True))
         elif args.command == "daemon":
-            BridgeDaemon(coordinator, SpoolTransport(config.state_dir / "spool"), args.poll_seconds).run()
+            BridgeDaemon(coordinator, create_transport(config), args.poll_seconds).run()
         elif args.command == "recover":
             print(json.dumps(coordinator.reconcile(), indent=2, sort_keys=True))
         elif args.command == "ack":

@@ -106,6 +106,26 @@ def control_frame(
     return wb.CONTROL_BEGIN + "\n" + wb.canonical_json(body) + "\n" + wb.CONTROL_END
 
 
+def playwright_profile() -> dict[str, object]:
+    return {
+        "transport": "playwright",
+        "dry_run": False,
+        "cdp_endpoint": "http://127.0.0.1:9222",
+        "conversation_url": "https://chatgpt.com/c/canary",
+        "conversation_selector": "main#main:visible",
+        "inbound_message_selector": "assistant-message",
+        "inbound_identity_selector": "assistant-identity",
+        "inbound_content_selector": "assistant-content",
+        "outbound_message_selector": "user-message",
+        "outbound_identity_selector": "user-identity",
+        "outbound_content_selector": "user-content",
+        "logical_conversation_id": "conversation-1",
+        "composer_selector": "composer",
+        "send_selector": "send",
+        "selector_timeout_ms": 1000,
+    }
+
+
 class ContractTests(unittest.TestCase):
     def test_valid_single_frame_round_trip(self) -> None:
         original = command()
@@ -872,17 +892,153 @@ class ArtifactPackageTransportTests(unittest.TestCase):
             self.assertEqual(spool.poll_ack_tokens(), [])
 
     def test_playwright_seam_defaults_to_dry_run_and_never_false_acks(self) -> None:
-        profile = {
-            "user_data_dir": "~/.local/share/web-bridge/test-profile",
-            "conversation_url": "https://chatgpt.com/c/test",
-            "composer_selector": "textarea",
-            "send_selector": "button",
-        }
+        profile = playwright_profile()
         transport = wb.PlaywrightChatGPTTransport(profile, dry_run=True)
         with self.assertRaises(wb.StateError):
             transport.deliver("msg-1", "result")
-        self.assertEqual(transport.poll_ack_tokens(), [])
+        with self.assertRaises(wb.StateError):
+            transport.poll_ack_tokens()
         self.assertIn(transport.probe()["status"], {"YELLOW", "GREEN"})
+
+    def test_transport_factory_selects_spool_and_playwright_and_rejects_unknown(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "project"
+            root.mkdir()
+            cfg = config_for(Path(td), root)
+            self.assertIsInstance(wb.create_transport(cfg), wb.SpoolTransport)
+            playwright_cfg = dataclasses.replace(cfg, web=playwright_profile())
+            self.assertIsInstance(
+                wb.create_transport(playwright_cfg), wb.PlaywrightChatGPTTransport
+            )
+            unknown_cfg = dataclasses.replace(cfg, web={"transport": "unknown"})
+            with self.assertRaises(wb.ContractError):
+                wb.create_transport(unknown_cfg)
+
+    def test_cli_daemon_uses_configured_transport_factory(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            config_path = base / "config.toml"
+            config_path.write_text(
+                "[bridge]\n"
+                f'state_dir = "{base / "state"}"\n'
+                "[web]\n"
+                'transport = "playwright"\n'
+                'dry_run = true\n'
+                'cdp_endpoint = "http://127.0.0.1:9222"\n'
+                'conversation_url = "https://chatgpt.com/c/canary"\n'
+                'conversation_selector = "main#main:visible"\n'
+                'inbound_message_selector = "assistant-message"\n'
+                'inbound_identity_selector = "assistant-identity"\n'
+                'inbound_content_selector = "assistant-content"\n'
+                'outbound_message_selector = "user-message"\n'
+                'outbound_identity_selector = "user-identity"\n'
+                'outbound_content_selector = "user-content"\n'
+                'logical_conversation_id = "conversation-1"\n'
+                'composer_selector = "composer"\n'
+                'send_selector = "send"\n',
+                encoding="utf-8",
+            )
+            with mock.patch.object(wb.BridgeDaemon, "run", autospec=True) as run:
+                self.assertEqual(wb.cli(["--config", str(config_path), "daemon"]), 0)
+            daemon = run.call_args.args[0]
+            self.assertIsInstance(daemon.transport, wb.PlaywrightChatGPTTransport)
+
+
+class BrowserDeliveryTests(unittest.TestCase):
+    @staticmethod
+    def result_frame(message_id: str, value: str = "expected") -> str:
+        return (
+            wb.RESULT_BEGIN
+            + "\n"
+            + wb.canonical_json({"message_id": message_id, "value": value})
+            + "\n"
+            + wb.RESULT_END
+        )
+
+    class FakePage:
+        url = "https://chatgpt.com/c/canary"
+
+        def __init__(self, visible_text: str | None):
+            self.visible_text = visible_text
+            self.composer_value = ""
+            self.clicks = 0
+
+        def locator(self, selector: str) -> object:
+            page = self
+
+            class Locator:
+                def count(self) -> int:
+                    if selector == "user-message":
+                        return 0 if page.visible_text is None else 1
+                    return 1
+
+                def locator(self, nested: str) -> object:
+                    if selector == "main#main:visible" and nested == "user-message":
+                        return page.locator("user-message")
+                    if selector == "user-message" and nested in {"user-identity", "user-content"}:
+                        return page.locator(nested)
+                    raise AssertionError(f"unexpected selector nesting: {selector!r} -> {nested!r}")
+
+                def get_attribute(self, name: str) -> str | None:
+                    if selector == "user-identity" and name == "data-message-author-role":
+                        return "user"
+                    if selector == "user-identity" and name == "data-message-id":
+                        return "provider-user-message"
+                    return None
+
+                def inner_text(self) -> str:
+                    if selector != "user-content" or page.visible_text is None:
+                        raise AssertionError("content is not visible")
+                    return page.visible_text
+
+                def wait_for(self, **kwargs: object) -> None:
+                    return None
+
+                def fill(self, value: str) -> None:
+                    self_value = value
+                    page.composer_value = self_value
+
+                def click(self) -> None:
+                    page.clicks += 1
+                    page.visible_text = page.composer_value
+
+            return Locator()
+
+        def wait_for_timeout(self, value: int) -> None:
+            return None
+
+    class FakeTransport:
+        def __new__(cls, page: object) -> object:
+            profile = playwright_profile()
+
+            class Transport(wb.PlaywrightChatGPTTransport):
+                def _with_cdp_page(self, operation):  # type: ignore[no-untyped-def]
+                    return operation(page)
+
+            return Transport(profile, dry_run=False)
+
+    def test_existing_exact_visible_result_causes_zero_clicks(self) -> None:
+        frame = self.result_frame("msg-1")
+        page = self.FakePage(frame)
+        transport = self.FakeTransport(page)
+        transport.deliver("msg-1", frame)
+        self.assertEqual(page.clicks, 0)
+
+    def test_retry_after_click_before_database_mark_causes_no_second_click(self) -> None:
+        frame = self.result_frame("msg-1")
+        page = self.FakePage(None)
+        transport = self.FakeTransport(page)
+        transport.deliver("msg-1", frame)
+        self.assertEqual(page.clicks, 1)
+        transport.deliver("msg-1", frame)
+        self.assertEqual(page.clicks, 1)
+
+    def test_visible_same_message_identity_with_conflicting_content_fails_closed(self) -> None:
+        page = self.FakePage(self.result_frame("msg-1", value="conflicting"))
+        transport = self.FakeTransport(page)
+        with self.assertRaises(wb.StateError):
+            transport.deliver("msg-1", self.result_frame("msg-1"))
+        self.assertEqual(page.clicks, 0)
 
 
 class PlaywrightInboundTests(unittest.TestCase):
@@ -1052,17 +1208,17 @@ class PlaywrightInboundTests(unittest.TestCase):
         self.assertNotEqual(first.source["message_id"], third.source["message_id"])
 
     def test_cdp_transport_uses_exact_configured_selectors_without_browser_launch(self) -> None:
-        frame = command(source={"provider": "chatgpt", "message_id": "placeholder"}).framed()
+        embedded = command(source={"provider": "chatgpt", "message_id": "placeholder"})
+        frame = control_frame(embedded_command=embedded)
         selectors = {
             "conversation": "main#main:visible",
             "message": (
                 "xpath=(.//section[starts-with(@data-testid, 'conversation-turn-')]"
-                "[.//*[@data-message-author-role='user']])[last()]"
+                "[.//*[@data-message-author-role='assistant']])[last()]"
             ),
-            "identity": "[data-message-author-role='user']",
+            "identity": "[data-message-author-role='assistant']",
             "content": (
-                "[data-message-author-role='user'] [data-testid='collapsible-user-message-content'], "
-                "[data-message-author-role='user']:not(:has([data-testid='collapsible-user-message-content']))"
+                "[data-message-author-role='assistant'] [data-message-content-root='true']"
             ),
             "composer": "#prompt-textarea[contenteditable='true']",
             "send": "button[data-testid='send-button']",
@@ -1093,7 +1249,11 @@ class PlaywrightInboundTests(unittest.TestCase):
 
             def get_attribute(self, name: str) -> str | None:
                 calls.append((f"{self.name}.get_attribute", name))
-                return "provider-fake" if name == "data-message-id" else None
+                if name == "data-message-id":
+                    return "provider-fake"
+                if name == "data-message-author-role":
+                    return "assistant"
+                return None
 
             def wait_for(self, **kwargs: object) -> None:
                 calls.append((f"{self.name}.wait_for", kwargs))
@@ -1155,23 +1315,27 @@ class PlaywrightInboundTests(unittest.TestCase):
             "inbound_message_selector": selectors["message"],
             "inbound_identity_selector": selectors["identity"],
             "inbound_content_selector": selectors["content"],
+            "outbound_message_selector": "outbound-message",
+            "outbound_identity_selector": "outbound-identity",
+            "outbound_content_selector": "outbound-content",
             "logical_conversation_id": "conversation-1",
             "composer_selector": selectors["composer"],
             "send_selector": selectors["send"],
         }
         with mock.patch.dict(sys.modules, {"playwright": package, "playwright.sync_api": api}):
             transport = wb.PlaywrightChatGPTTransport(profile, dry_run=False)
-            observed = transport.poll_commands()
-            transport.deliver("msg-fake", "result-frame")
+            observed = transport.poll_controls()
 
-        self.assertEqual(wb.CommandEnvelope.parse_frame(observed[0]).source["message_id"], "chatgpt:provider-fake")
-        self.assertEqual(calls.count(("connect_over_cdp", "http://127.0.0.1:9222")), 2)
+        self.assertEqual(
+            wb.CommandEnvelope.parse_frame(observed[0].command_text).source["message_id"],
+            "chatgpt:provider-fake",
+        )
+        self.assertEqual(observed[0].author_role, "assistant")
+        self.assertEqual(calls.count(("connect_over_cdp", "http://127.0.0.1:9222")), 1)
         self.assertIn(("page.locator", selectors["conversation"]), calls)
         self.assertIn(("conversation.locator", selectors["message"]), calls)
         self.assertIn(("message.locator", selectors["identity"]), calls)
         self.assertIn(("message.locator", selectors["content"]), calls)
-        self.assertIn(("page.locator", selectors["composer"]), calls)
-        self.assertIn(("page.locator", selectors["send"]), calls)
         self.assertNotIn(("browser.close", True), calls)
 
 

@@ -1,0 +1,130 @@
+{
+  "schema": "web-bridge-playwright-selector-scope/v1",
+  "observed_at": "2026-08-27T08:03:01.561Z",
+  "browser_channel": "chrome",
+  "browser_version": "146.0.7680.80",
+  "headed": true,
+  "observed_url": "https://chatgpt.com/",
+  "title": "ChatGPT: Chat, Work, Create & Code with AI",
+  "authenticated_signals": {
+    "login_button_exact": 2,
+    "signup_button_exact": 1,
+    "account_aria": 0
+  },
+  "scope": {
+    "main": {
+      "count": 2,
+      "items": [
+        {
+          "tag": "main",
+          "id": null,
+          "role": null,
+          "type": null,
+          "name": null,
+          "placeholder": null,
+          "aria_label": "ChatGPT",
+          "data_testid": null,
+          "contenteditable": null,
+          "visible": true
+        },
+        {
+          "tag": "main",
+          "id": null,
+          "role": null,
+          "type": null,
+          "name": null,
+          "placeholder": null,
+          "aria_label": null,
+          "data_testid": null,
+          "contenteditable": null,
+          "visible": false
+        }
+      ]
+    },
+    "main_form": {
+      "count": 2,
+      "items": [
+        {
+          "tag": "form",
+          "id": null,
+          "role": null,
+          "type": null,
+          "name": null,
+          "placeholder": null,
+          "aria_label": null,
+          "data_testid": null,
+          "contenteditable": null,
+          "visible": true
+        },
+        {
+          "tag": "form",
+          "id": null,
+          "role": null,
+          "type": null,
+          "name": null,
+          "placeholder": null,
+          "aria_label": null,
+          "data_testid": null,
+          "contenteditable": null,
+          "visible": false
+        }
+      ]
+    },
+    "composer_candidates": {
+      "count": 1,
+      "items": [
+        {
+          "tag": "textarea",
+          "id": "mobile-composer-prompt",
+          "role": null,
+          "type": null,
+          "name": "prompt",
+          "placeholder": "Ask ChatGPT",
+          "aria_label": "Chat with ChatGPT",
+          "data_testid": null,
+          "contenteditable": null,
+          "visible": true
+        }
+      ]
+    },
+    "send_candidates": {
+      "count": 2,
+      "items": [
+        {
+          "tag": "button",
+          "id": null,
+          "role": null,
+          "type": "submit",
+          "name": null,
+          "placeholder": null,
+          "aria_label": "Send message",
+          "data_testid": null,
+          "contenteditable": null,
+          "visible": true
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "role": null,
+          "type": "submit",
+          "name": null,
+          "placeholder": null,
+          "aria_label": "Back to ChatGPT",
+          "data_testid": null,
+          "contenteditable": null,
+          "visible": false
+        }
+      ]
+    },
+    "conversation_turns": {
+      "count": 0,
+      "items": []
+    }
+  },
+  "dry_run": true,
+  "composer_modified": false,
+  "send_clicked": false,
+  "acknowledgement_inferred_from_ui": false,
+  "browser_storage_read": false,
+  "cookies_read_or_copied": false
+}

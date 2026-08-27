@@ -1,4 +1,4 @@
-# Live Canary and Recovery Runbook — Web Bridge Bootstrap V3.1
+# Live Canary and Recovery Runbook — Web Bridge Bootstrap V3.1.2
 
 This runbook converts target-host uncertainty into bounded observations. Use a disposable project repository, a non-protected checkpoint branch, a dedicated bridge state directory, and a dedicated ChatGPT conversation. Never run the first canary against production source or `main`.
 
@@ -18,7 +18,7 @@ Run `materialize.py`, compilation, unittest, red-team, and `verify_factory.py`. 
 
 ## 2. Evidence conventions
 
-Give every canary a unique identifier, for example `canary-20260827T120000Z-01`. Use that value in command ID, idempotency key, conversation marker, prompt marker, output filename, and evidence directory.
+Give every canary a unique identifier, for example `canary-20260827T120000Z-01`, and use it as a correlation prefix. Derive distinct values for `COMMAND_ID` and `AGENT_OUTPUT_MARKER`; never reuse command identity as proof of agent output. Use the correlation prefix for filenames and evidence directories.
 
 For every step preserve:
 
@@ -27,7 +27,7 @@ For every step preserve:
 - request, started, and result receipt bytes and hashes;
 - Git branch, HEAD, tree, status, and diff;
 - process PID, boot ID, and start ticks when applicable;
-- transport message ID, ack token hash, send attempt count, and state;
+- transport message ID, assistant provider message ID, author role, ack token hash, send/click count, and state;
 - exact command argv with secrets redacted;
 - exit code and stdout/stderr artifact digests;
 - UTC timestamps and the intentional fault injected.
@@ -111,9 +111,9 @@ Expected: `SAFE_NOT_STARTED`; task remains PREPARED and may be launched once. No
 
 - Allow the transaction to set effect LAUNCHING and task RUNNING.
 - Terminate the daemon or block process creation before a valid `started.json` is observable.
-- Restart and reconcile.
+- Restart and reconcile once inside `launch_receipt_grace_seconds`, then again after its bounded expiry.
 
-Expected: `AMBIGUOUS_LAUNCH_GAP`; task/effect become AMBIGUOUS; no automatic replay. Resolve only with external evidence or a matching terminal result.
+Expected inside grace: `AWAITING_START_RECEIPT`; task/effect remain RUNNING/LAUNCHING and no worker is launched. If a valid matching receipt appears, reconciliation continues as RUNNING. Expected after grace: `AMBIGUOUS_LAUNCH_GAP`; task/effect become AMBIGUOUS; no automatic replay. Resolve only with external evidence or a matching terminal result.
 
 ### F3. Worker alive with matching receipt
 
@@ -154,7 +154,7 @@ Expected: same durable message ID delivered; local effect is not rerun.
 - Allow delivery and SENT state, then stop before exact ack token appears.
 - Restart and redeliver or await acknowledgement according to transport policy.
 
-Expected: state remains SENT until exact token; provider visibility alone never becomes ACKED.
+Expected: before any retry click, the transport finds the exact latest user-authored durable result and returns success without clicking. State remains SENT until the exact token arrives in an assistant control; provider visibility alone never becomes ACKED.
 
 ### F9. Browser page or session replacement
 
@@ -171,48 +171,53 @@ Expected: artifact digest failure or database integrity failure blocks release. 
 
 Pass criteria for Stage F: every expected state/decision appears exactly, no duplicate mutation occurs, and all evidence hashes are recorded.
 
-## 9. Stage G — Playwright outbound canary
+## 9. Stage G — CDP-only, idempotent Playwright outbound canary
 
-1. Use a dedicated logged-in persistent profile and disposable conversation.
+1. Use the operator-launched authenticated system Chrome at `http://127.0.0.1:9222` and one dedicated conversation. Never call `launchPersistentContext`, launch/close Chrome, navigate by poll, or read cookies/storage.
 2. Keep `dry_run=true`; call probe and delivery. Confirm no send and no ACK.
-3. Record exact selector match counts and page URL.
-4. With explicit approval, set `dry_run=false` and send one harmless result frame containing the unique canary marker.
-5. Verify visible marker and provider timestamp.
-6. Exercise the exact bridge ack token through the configured acknowledgement channel.
-7. Replace/reload the page and repeat delivery of the same durable message ID. Verify no local effect occurs.
+3. Empirically record exact page, conversation, latest-user-message, user-identity, content, composer, and send-control match counts.
+4. With explicit approval, set `dry_run=false` and send one harmless durable result frame.
+5. Require the latest user-authored body to normalize byte-for-byte to the durable frame before `mark_sent`.
+6. Simulate a crash after the click/visibility confirmation but before `mark_sent`, then retry the same durable message ID. Require zero second clicks.
+7. Reload the page and retry again. Exact visible content must suppress the click; the same message ID with conflicting content must fail closed.
 
-Pass criteria: unique message visibly delivered, page rotation safe, exact ack semantics preserved. A send timeout or ambiguous UI result remains YELLOW/RED; do not infer success.
+Pass criteria: one user-authored send click, exact visible body, restart/reload retries produce zero duplicate clicks, conflict fails closed, and state remains SENT rather than ACKED.
 
-## 10. Stage H — Bounded pull-based inbound browser canary
+## 10. Stage H — Assistant supervisor control canary
 
-The browser transport may perform one explicit poll against one exact existing
-conversation page. It must resolve exactly one conversation container, at most
-one newest user-authored message container, one author identity node, and
-exactly one content node. Long-message disclosure controls must be excluded
-from content extraction by a uniquely scoped body selector. It
-must not install a MutationObserver, scan arbitrary page content, navigate the
-browser, or treat the browser as durable truth. The observed provider message
-identity is rebound into the command source; when it is unavailable, use a
-deterministic digest of the logical conversation ID and normalized frame text.
+The browser transport performs explicit pull operations against one exact existing conversation page. It must resolve exactly one conversation container, at most one newest assistant-authored turn, one assistant identity node, and one assistant content node. Long-message disclosure controls must be excluded from frame text. It must not install a MutationObserver, scrape generic page content, navigate by poll, or treat the browser as durable truth.
 
-Required adversarial inputs:
+Only this exact strict frame has supervisor authority:
 
-- prose that asks for execution but contains no frame;
-- a frame surrounded by non-whitespace prose;
-- two frames in one message;
-- duplicate JSON keys;
-- unknown fields;
-- expired command;
-- reloaded duplicate message;
-- same semantic intent under a new Web message ID;
-- selector returning content from the wrong conversation;
-- page replacement during extraction.
-- missing provider message identity;
-- zero or multiple page/container/message/content selector matches.
+```text
+<<<WEB_BRIDGE_CONTROL_V1>>>
+{"protocol_version":1,"conversation_id":"<logical-id>","ack_token":null,"command":{...}}
+<<<END_WEB_BRIDGE_CONTROL_V1>>>
+```
 
-Expected: only one exact valid frame is accepted; every other case is inert or rejected; repeated observations create no second effect.
+The object forbids additional/duplicate fields and requires at least one non-null `ack_token` or `command`. An embedded command remains subject to the complete `WEB_BRIDGE_COMMAND_V1` validator, must share the control conversation, and must declare `source.provider="chatgpt"`. The source message identity is rebound from the observed assistant DOM turn; browser-supplied `source.message_id` is retry identity only.
 
-## 11. Rollback and preservation
+Required adversarial inputs include assistant prose without a control frame, a legacy command frame without a control wrapper, control framing surrounded by prose, multiple/nested controls, duplicate keys, wrong conversation/provider, a user-authored control, repeated assistant provider identity, the same semantic command under a new assistant message, missing provider identity, page replacement, and zero/multiple selector matches.
+
+Expected: prose and legacy command-only text are inert; malformed or wrongly scoped controls are rejected before execution; user-authored content has no supervisor authority; repeated observations create no second effect.
+
+## 11. Stage I — True autonomous Supervisor loop
+
+Use distinct `COMMAND_ID` and `AGENT_OUTPUT_MARKER` values. Local canary code must not synthesize or inject a command/control frame and must never call `Store.acknowledge()`.
+
+1. The operator sends one natural-language bootstrap instruction describing the strict control protocol, exact logical/project IDs, safe preconditions, and two-step objective.
+2. ChatGPT assistant emits control 1 with `ack_token=null` and one `run_agent` command for `codex-business-2`; its prompt asks the agent to return exactly `AGENT_OUTPUT_MARKER`.
+3. The real configured daemon polls that assistant turn, launches one effect, and sends one durable user-authored result.
+4. Verify `result.web_stdout` contains the exact marker, independently of `command_id`; verify inline/full digests and truncation flag.
+5. ChatGPT assistant emits control 2 atomically ACKing result 1 and carrying one read-only `git_status` command. The daemon must process ACK before command, transition result 1 SENT→ACKED, and create exactly one second effect.
+6. The daemon sends result 2. ChatGPT assistant emits control 3 with the exact result-2 token and `command=null`; the daemon ACKs result 2.
+7. Reload the page and run additional daemon cycles. Exact visible results suppress browser clicks and replayed controls create no effects.
+
+Pass criteria: 3 unique assistant controls, 2 tasks/effects/outbox rows, 2 ACKED rows, first inbound role assistant, both outbound roles user, zero duplicate effects/clicks, zero unresolved ambiguity, operator-owned Chrome throughout, and recorded source inspection proving no local frame injection/direct acknowledgement shortcut.
+
+If ChatGPT adds non-whitespace prose around any control, fail closed and preserve evidence. Do not normalize or loosen parsing.
+
+## 12. Rollback and preservation
 
 On RED or unresolved AMBIGUOUS:
 
@@ -226,7 +231,7 @@ On RED or unresolved AMBIGUOUS:
 
 Never resolve ambiguity by manually changing rows without an evidence-backed terminal result and an audit record.
 
-## 12. Final canary acceptance
+## 13. Final canary acceptance
 
 The local canary is PASS only when:
 
@@ -237,5 +242,6 @@ The local canary is PASS only when:
 - protected branches remain unchanged;
 - zero unresolved AMBIGUOUS effects remain for the release candidate;
 - every enabled real adapter is GREEN with evidence;
-- browser delivery/ack behavior is GREEN if Playwright is enabled;
+- browser delivery, assistant control, automatic Web ACK, and ACK+next-command behavior are GREEN if Playwright is enabled;
+- the true autonomous loop has 3 assistant controls, 2 effects, 2 exact user results, and 2 ACKED rows;
 - evidence bundle is redacted, hashed, and independently readable.

@@ -723,13 +723,56 @@ def command_schema() -> dict[str, Any]:
     }
 
 
+def supervisor_control_schema() -> dict[str, Any]:
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://web-bridge.local/schema/supervisor-control-v1.json",
+        "title": "Web Bridge Supervisor Control V1",
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["protocol_version", "conversation_id", "ack_token", "command"],
+        "properties": {
+            "protocol_version": {"const": 1},
+            "conversation_id": {"type": "string", "pattern": ID_RE.pattern},
+            "ack_token": {
+                "oneOf": [
+                    {"type": "string", "pattern": ID_RE.pattern},
+                    {"type": "null"},
+                ]
+            },
+            "command": {"oneOf": [command_schema(), {"type": "null"}]},
+        },
+        "anyOf": [
+            {"properties": {"ack_token": {"type": "string"}}},
+            {"properties": {"command": {"type": "object"}}},
+        ],
+    }
+
+
 def effect_request_schema() -> dict[str, Any]:
     fields = [f.name for f in dataclasses.fields(EffectRequest)]
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "https://web-bridge.local/schema/effect-request-v1.json",
         "type": "object", "additionalProperties": False, "required": fields,
-        "properties": {name: {} for name in fields} | {"protocol_version": {"const": 1}},
+        "properties": {
+            "protocol_version": {"const": 1},
+            "effect_key": {"type": "string", "pattern": ID_RE.pattern},
+            "task_id": {"type": "string", "pattern": ID_RE.pattern},
+            "project_id": {"type": "string", "pattern": ID_RE.pattern},
+            "action": {"type": "string", "enum": sorted(ALLOWED_ACTIONS)},
+            "payload": {"type": "object"},
+            "project_root": {"type": "string"},
+            "state_dir": {"type": "string"},
+            "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+            "command_allowlist": {"type": "array", "items": {"type": "string"}},
+            "environment_allowlist": {"type": "array", "items": {"type": "string"}},
+            "agent_adapters": {"type": "object"},
+            "created_at": {"type": "string", "format": "date-time"},
+            "web_output_max_bytes": {
+                "type": "integer", "minimum": 1, "maximum": MAX_WEB_OUTPUT_MAX_BYTES,
+            },
+        },
     }
 
 
@@ -739,8 +782,24 @@ def effect_result_schema() -> dict[str, Any]:
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "https://web-bridge.local/schema/effect-result-v1.json",
         "type": "object", "additionalProperties": False, "required": fields,
-        "properties": {name: {} for name in fields} | {
-            "protocol_version": {"const": 1}, "status": {"enum": ["SUCCEEDED", "FAILED", "CANCELLED"]},
+        "properties": {
+            "protocol_version": {"const": 1},
+            "effect_key": {"type": "string", "pattern": ID_RE.pattern},
+            "task_id": {"type": "string", "pattern": ID_RE.pattern},
+            "status": {"enum": ["SUCCEEDED", "FAILED", "CANCELLED"]},
+            "started_at": {"type": "string", "format": "date-time"},
+            "finished_at": {"type": "string", "format": "date-time"},
+            "exit_code": {"type": ["integer", "null"]},
+            "stdout_artifact": {"type": ["string", "null"]},
+            "stderr_artifact": {"type": ["string", "null"]},
+            "data": {"type": "object"},
+            "error": {"type": ["object", "null"]},
+            "web_stdout": {"type": "string"},
+            "web_stdout_truncated": {"type": "boolean"},
+            "web_stdout_sha256": {"type": "string", "pattern": HEX64_RE.pattern},
+            "web_stderr": {"type": "string"},
+            "web_stderr_truncated": {"type": "boolean"},
+            "web_stderr_sha256": {"type": "string", "pattern": HEX64_RE.pattern},
         },
     }
 
@@ -779,6 +838,7 @@ def export_schemas(directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     documents = {
         "command-envelope-v1.json": command_schema(),
+        "supervisor-control-v1.json": supervisor_control_schema(),
         "effect-request-v1.json": effect_request_schema(),
         "effect-result-v1.json": effect_result_schema(),
         "state-package-v1.json": state_package_schema(),

@@ -1,11 +1,13 @@
-# Failure and Recovery Matrix — Web Bridge Bootstrap V3.1
+# Failure and Recovery Matrix — Web Bridge Bootstrap V3.1.2
 
 The bridge prefers explicit ambiguity over unsafe replay. “Automatic replay” below means repeating the local mutation, not redelivering an already durable outbox message.
 
 | Failure or observation | Durable/observable evidence | Automatic action | Required operator/local-owner action | Mutation replay policy | Resulting state or gate |
 |---|---|---|---|---|---|
-| Arbitrary prose without a command frame | Raw transport text; parser rejection | Ignore/reject; record diagnostic if configured | None | Never | No task/effect |
-| Non-whitespace outside one frame, nested frame, or multiple frames | Raw bytes and parser error | Reject | Inspect producer normalization | Never | No task/effect |
+| Arbitrary assistant prose or legacy command frame without a supervisor-control frame | Exact assistant body | Treat as inert | None | Never | No task/effect |
+| Non-whitespace outside one control frame, nested frame, or multiple control frames | Raw bounded assistant-turn bytes and parser error | Reject | Correct supervisor output; never normalize permissively | Never | No task/effect |
+| Control is user-authored or assistant identity/content selectors are ambiguous | Role attribute and selector counts | Reject before parsing/dispatch | Narrow/repair machine-local selectors | Never | No task/effect; security gate |
+| Control conversation/provider differs from configured authority | Control and embedded command fields | Reject | Correct the supervisor contract | Never | No task/effect |
 | Duplicate JSON key, NaN/Infinity, unknown field, unsupported version/action | Parser error with field/reason | Reject | Correct producer contract | Never | No task/effect |
 | Expired deadline or deadline not after issue time | Envelope timestamps | Reject | Issue a new intentional command with new evidence | Never reuse expired command | No task/effect |
 | Unknown project or unauthorized project root | Project lookup/path evidence | Reject | Register/narrow root correctly | Never | No task/effect |
@@ -17,7 +19,8 @@ The bridge prefers explicit ambiguity over unsafe replay. “Automatic replay”
 | Daemon stops after PREPARED/request durability but before launch claim | Task/effect PREPARED, request file, no started/result | Reconcile as `SAFE_NOT_STARTED`; launcher may claim once | Observe next launch | At most once; safe to launch | PREPARED |
 | Two launchers race for one PREPARED effect | Conditional transaction on effect state | One claims LAUNCHING; others skip | None | Only winner may launch | LAUNCHING/RUNNING |
 | `Popen` raises synchronously | No child; exception is conclusive | Transactionally return effect/task to PREPARED | Correct local executable/config and retry | Safe after conclusive non-launch | PREPARED |
-| Crash after LAUNCHING authorization before trustworthy started receipt | Effect LAUNCHING/task RUNNING; no valid started/result receipt | Reconcile `AMBIGUOUS_LAUNCH_GAP` | Find external evidence or provide matching terminal result; otherwise cancel with audit | **Never automatically replay** | AMBIGUOUS |
+| LAUNCHING has no receipt but is inside bounded launch grace | Persisted effect `updated_at`; no valid started/result receipt | Reconcile `AWAITING_START_RECEIPT`; do not launch or mark terminal | Wait only until configured grace expires | **Never automatically replay** | LAUNCHING/RUNNING |
+| Crash after LAUNCHING authorization; grace expires without trustworthy receipt | Persisted effect `updated_at`; no valid started/result receipt | Reconcile `AMBIGUOUS_LAUNCH_GAP` | Find external evidence or provide matching terminal result; otherwise cancel with audit | **Never automatically replay** | AMBIGUOUS |
 | Valid started receipt; PID, boot ID, and start ticks still match | `started.json` plus `/proc` observation | Reconcile `STILL_RUNNING` | Monitor bounded timeout/result | Never while matching process lives | RUNNING |
 | Valid started receipt; worker no longer matches; no result | Started receipt, dead/mismatched process, no result | Reconcile `AMBIGUOUS_NO_RESULT` | Inspect side effects/Git/artifacts; resolve with evidence | **Never automatically replay** | AMBIGUOUS |
 | Started receipt identity differs from effect/task | Receipt bytes and expected IDs | Mark ambiguous; reject receipt | Preserve possible tampering/corruption evidence | Never | AMBIGUOUS / security investigation |
@@ -29,16 +32,20 @@ The bridge prefers explicit ambiguity over unsafe replay. “Automatic replay”
 | Terminal task/outbox committed; daemon stops before delivery | Task/result/outbox row durable | Redeliver same message ID | None | Redelivery only; no local mutation | PENDING/SENT outbox |
 | Transport delivery raises before completion | Outbox PENDING or prior SENT | Retry bounded delivery of same message ID | Repair transport or fall back to spool | Redelivery only | PENDING/SENT |
 | Provider shows message but no exact bridge ack token | Transport observation only | Keep SENT; may redeliver according to policy | Supply/observe exact ack token | No local mutation replay | SENT |
-| Forged/unknown ack token | Ack lookup misses | Ignore/reject | Investigate producer if repeated | None | SENT/PENDING unchanged |
+| Forged/unknown ACK or exact token observed in another conversation | Scoped ACK lookup misses | Reject the whole control; do not dispatch its bundled command | Investigate producer if repeated | None | SENT/PENDING unchanged; no next task |
+| Valid scoped ACK plus next command | One assistant control; prior SENT row; embedded command | ACK first, then accept command if no older outstanding result remains | None | Command semantic/idempotency replay rules apply | Prior ACKED; one next task/effect |
 | Exact ack token repeated | Existing ACKED row | Idempotently retain ACKED | None | None | ACKED |
 | Browser page reload/replacement | Logical conversation row plus new physical session observation | Rotate transport session; increment generation; replace old session | Re-probe selectors if needed | Never create a second effect | Same logical conversation |
 | Browser selector matches zero elements | Probe evidence | Do not send/extract | Update machine-local selector only after human confirmation | None | YELLOW |
-| Browser selector matches multiple/wrong conversation elements | Match counts and scope | Stop browser operation | Narrow scope, add fake/regression test, rerun gates | None | RED until resolved |
-| Browser click/send timeout or provider challenge | UI/timeout observation; durable outbox | Preserve same message ID; no success inference | Fall back to spool/manual, re-probe | Redelivery only if safe; never rerun effect | YELLOW/RED; outbox not ACKED |
+| Browser selector matches multiple/wrong conversation, assistant, or user elements | Match counts, role attributes, and scope | Stop browser operation | Narrow scope, add fake/regression test, rerun gates | None | RED until resolved |
+| Exact durable user-authored result is already latest and visible | Durable frame and normalized body equality | Return delivery success without clicking | None | Redelivery is click-free | PENDING/SENT may advance to SENT; never ACKED by visibility |
+| Same durable result message ID is visible with conflicting content | Durable frame and observed user body | Fail closed before click | Preserve DOM/hash evidence and investigate | Never overwrite or duplicate-click | RED; outbox remains PENDING/SENT |
+| Browser click/send timeout or provider challenge | UI/timeout observation; durable outbox | Preserve same message ID; no success inference | Re-probe; retry only when exact-visibility check can classify safely | Never rerun effect | YELLOW/RED; outbox not ACKED |
 | Codex/AGY executable missing | Doctor/probe result | Do not launch | Correct local path or mark NOT_INSTALLED | None | YELLOW/NOT_INSTALLED |
 | Agent flags/output location changed but direct bounded behavior exists | Version, argv, output evidence | Fail current effect conclusively if needed | Narrow adapter/config update + fake + regression + full verifier | New intentional task only after fix | YELLOW -> GREEN after evidence |
 | Agent wrapper requires shell, unrestricted secrets, or writes outside worktree | Probe/canary evidence | Disable adapter | Escalate; choose safe wrapper | Never bypass boundary | RED |
 | Agent process times out or exits nonzero with conclusive evidence | Exit/timeout and artifacts | Write FAILED terminal result | Inspect result; issue new command only if intentional | No automatic replay | FAILED |
+| Agent stdout/stderr exceeds Web inline ceiling | Full content-addressed artifact plus bounded inline bytes/digest/truncation flag | Preserve full artifact; send only UTF-8-safe bounded inline text | Retrieve artifact locally if more detail is needed | None | Terminal result remains bounded and auditable |
 | Agent/native session remains open without conclusive result | Process/session observation | Do not infer success | Terminate/inspect; classify RUNNING or AMBIGUOUS | Never automatically replay | RUNNING/AMBIGUOUS |
 | Endpoint health not GREEN or capacity exhausted | Endpoint/lease rows | Reject or defer acquisition | Repair endpoint/release valid lease | No task bypass | Capacity/YELLOW |
 | Daemon stops with active endpoint lease | Lease + task/effect evidence | Reconcile task first; release only when ownership conclusion is safe | Audit endpoint use | Never use lease release as mutation proof | Task-dependent |

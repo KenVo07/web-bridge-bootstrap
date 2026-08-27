@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic clean-copy verifier for Web Bridge Bootstrap V3.1.1."""
+"""Deterministic clean-copy verifier for Web Bridge Bootstrap V3.1.2."""
 from __future__ import annotations
 
 import argparse
@@ -123,6 +123,7 @@ def static_audit(root: Path) -> dict[str, Any]:
         "factory/ACCEPTANCE_MATRIX.md",
         "factory/RELEASE_DURABLE_HANDOFF.md",
         "schemas/command-envelope-v1.json",
+        "schemas/supervisor-control-v1.json",
         "schemas/effect-request-v1.json",
         "schemas/effect-result-v1.json",
         "schemas/state-package-v1.json",
@@ -138,6 +139,8 @@ def static_audit(root: Path) -> dict[str, Any]:
     forbidden_hits = {needle: reason for needle, reason in forbidden.items() if needle in text}
     required_snippets = [
         "<<<WEB_BRIDGE_COMMAND_V1>>>",
+        "<<<WEB_BRIDGE_CONTROL_V1>>>",
+        "AWAITING_START_RECEIPT",
         "AMBIGUOUS_LAUNCH_GAP",
         "one_active_task_per_project",
         "start_new_session=True",
@@ -146,6 +149,8 @@ def static_audit(root: Path) -> dict[str, Any]:
         "SENT",
         "ACKED",
         "PlaywrightChatGPTTransport",
+        "create_transport",
+        "web_stdout",
         "StatePackage",
         "PrebuiltPackage",
         "EXECUTABLE_PROBE",
@@ -267,7 +272,7 @@ def verify(root: Path) -> dict[str, Any]:
     ]
     return {
         "schema": "web-bridge-factory-verification/v1",
-        "factory_version": "3.1.1",
+        "factory_version": "3.1.2",
         "status": "PASS" if not failures else "FAIL",
         "factory_verification": "PASS" if not failures else "FAIL",
         "flash_readiness": "PASS" if not failures else "FAIL",

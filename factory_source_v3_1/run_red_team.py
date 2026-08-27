@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standalone adversarial verification for Web Bridge Bootstrap V3.1.1."""
+"""Standalone adversarial verification for Web Bridge Bootstrap V3.1.2."""
 from __future__ import annotations
 
 import datetime as dt
@@ -52,6 +52,16 @@ def envelope(**overrides: object) -> wb.CommandEnvelope:
     return wb.CommandEnvelope.from_object(obj)
 
 
+def control_frame(command: wb.CommandEnvelope | None, ack_token: str | None = None) -> str:
+    body = {
+        "protocol_version": 1,
+        "conversation_id": "conversation-red",
+        "ack_token": ack_token,
+        "command": command.as_dict() if command is not None else None,
+    }
+    return wb.CONTROL_BEGIN + "\n" + wb.canonical_json(body) + "\n" + wb.CONTROL_END
+
+
 def run_case(name: str, fn: Callable[[], object]) -> None:
     started = wb.utcnow()
     try:
@@ -85,6 +95,38 @@ def case_json_parser_attacks() -> dict[str, object]:
     obj["unknown"] = {"smuggled": True}
     expect(wb.ContractError, lambda: wb.CommandEnvelope.from_object(obj))
     return {"duplicate_keys": "rejected", "nan": "rejected", "unknown_fields": "rejected"}
+
+
+def case_supervisor_control_attacks() -> dict[str, object]:
+    command = envelope(
+        action="git_status", payload={},
+        source={"provider": "chatgpt", "message_id": "browser-retry-only"},
+    )
+    frame = control_frame(command)
+    assistant = wb.InboundBrowserSnapshot(1, 1, 1, 1, 1, frame, "assistant-red", "assistant")
+    observed = wb.bounded_inbound_controls(assistant, "conversation-red")
+    assert len(observed) == 1
+    rebound = wb.CommandEnvelope.parse_frame(observed[0].command_text)
+    assert rebound.source["message_id"] == "chatgpt:assistant-red"
+    user = wb.InboundBrowserSnapshot(1, 1, 1, 1, 1, frame, "user-red", "user")
+    expect(wb.SecurityError, lambda: wb.bounded_inbound_controls(user, "conversation-red"))
+    prose = wb.InboundBrowserSnapshot(1, 1, 1, 1, 1, "ordinary prose", "assistant-prose", "assistant")
+    assert wb.bounded_inbound_controls(prose, "conversation-red") == []
+    expect(
+        wb.ContractError,
+        lambda: wb.bounded_inbound_controls(
+            wb.InboundBrowserSnapshot(1, 1, 1, 1, 1, "prefix\n" + frame, "assistant-red", "assistant"),
+            "conversation-red",
+        ),
+    )
+    duplicate = wb.CONTROL_BEGIN + '\n{"protocol_version":1,"protocol_version":1}\n' + wb.CONTROL_END
+    expect(wb.ContractError, lambda: wb.SupervisorControl.parse_frame(duplicate))
+    return {
+        "assistant_authority": "accepted",
+        "user_authority": "rejected",
+        "prose": "inert",
+        "wrapped_and_duplicate_key_controls": "rejected",
+    }
 
 
 def case_deadline_replay() -> dict[str, object]:
@@ -167,13 +209,25 @@ def case_launch_authorization_crash_window() -> dict[str, object]:
             accepted = store.accept(envelope(), base / "effects")
             task = accepted["task"]
             with store.transaction() as tx:
-                tx.execute("UPDATE effects SET state='LAUNCHING' WHERE effect_key=?", (task["effect_key"],))
+                tx.execute(
+                    "UPDATE effects SET state='LAUNCHING',updated_at=? WHERE effect_key=?",
+                    (wb.utcnow(), task["effect_key"]),
+                )
                 tx.execute("UPDATE tasks SET state='RUNNING' WHERE task_id=?", (task["task_id"],))
+            awaiting = wb.RecoveryManager(store).reconcile()
+            assert awaiting == [{"effect_key": task["effect_key"], "decision": "AWAITING_START_RECEIPT"}]
+            with store.transaction() as tx:
+                old = (dt.datetime.now(UTC) - dt.timedelta(seconds=10)).isoformat().replace("+00:00", "Z")
+                tx.execute("UPDATE effects SET updated_at=? WHERE effect_key=?", (old, task["effect_key"]))
             decisions = wb.RecoveryManager(store).reconcile()
             assert decisions == [{"effect_key": task["effect_key"], "decision": "AMBIGUOUS_LAUNCH_GAP"}]
             assert store.task(task["task_id"])["state"] == "AMBIGUOUS"
             assert wb.RecoveryManager(store).reconcile() == []
-            return {"decision": "AMBIGUOUS_LAUNCH_GAP", "automatic_replay": False}
+            return {
+                "inside_grace": "AWAITING_START_RECEIPT",
+                "after_grace": "AMBIGUOUS_LAUNCH_GAP",
+                "automatic_replay": False,
+            }
         finally:
             store.close()
 
@@ -262,6 +316,45 @@ def case_outbox_false_ack() -> dict[str, object]:
             store.close()
 
 
+def case_scoped_acknowledgement() -> dict[str, object]:
+    with tempfile.TemporaryDirectory() as td:
+        base = Path(td)
+        root = base / "root"
+        root.mkdir()
+        store = wb.Store(base / "bridge.sqlite3")
+        try:
+            store.register_project("project-red", root, "factory/red", ("main", "master"))
+            task = store.accept(envelope(), base / "effects")["task"]
+            with store.transaction() as tx:
+                tx.execute("UPDATE effects SET state='LAUNCHING' WHERE effect_key=?", (task["effect_key"],))
+                tx.execute("UPDATE tasks SET state='RUNNING' WHERE task_id=?", (task["task_id"],))
+            result = wb.EffectResult(
+                1, task["effect_key"], task["task_id"], "SUCCEEDED",
+                wb.utcnow(), wb.utcnow(), 0, None, None, {}, None,
+            )
+            message = store.complete_effect(result)
+            store.mark_sent(message)
+            token = store.connection.execute(
+                "SELECT ack_token FROM outbox WHERE message_id=?", (message,)
+            ).fetchone()[0]
+            assert not store.acknowledge(token, "conversation-other")
+            assert store.connection.execute(
+                "SELECT state FROM outbox WHERE message_id=?", (message,)
+            ).fetchone()[0] == "SENT"
+            assert store.acknowledge(token, "conversation-red")
+            return {"cross_conversation_ack": "rejected", "same_conversation_ack": "accepted"}
+        finally:
+            store.close()
+
+
+def case_bounded_web_output() -> dict[str, object]:
+    inline, truncated, digest = wb.bounded_web_text("ab💥cd", 5)
+    assert inline == "ab" and truncated
+    assert digest == wb.sha256_bytes(b"ab")
+    assert "�" not in inline
+    return {"inline": inline, "truncated": truncated, "utf8_safe": True, "digest_verified": True}
+
+
 def case_artifact_and_package_tampering() -> dict[str, object]:
     with tempfile.TemporaryDirectory() as td:
         base = Path(td)
@@ -295,13 +388,22 @@ def case_protected_branch_and_browser_false_success() -> dict[str, object]:
             coordinator.close()
         browser = wb.PlaywrightChatGPTTransport(
             {
-                "user_data_dir": str(base / "profile"), "conversation_url": "https://chatgpt.com/c/red",
+                "cdp_endpoint": "http://127.0.0.1:9222",
+                "conversation_url": "https://chatgpt.com/c/red",
+                "conversation_selector": "main",
+                "inbound_message_selector": "assistant-message",
+                "inbound_identity_selector": "assistant-identity",
+                "inbound_content_selector": "assistant-content",
+                "outbound_message_selector": "user-message",
+                "outbound_identity_selector": "user-identity",
+                "outbound_content_selector": "user-content",
+                "logical_conversation_id": "conversation-red",
                 "composer_selector": "textarea", "send_selector": "button",
             },
             dry_run=True,
         )
         expect(wb.StateError, lambda: browser.deliver("msg-red", "result"))
-        assert browser.poll_ack_tokens() == []
+        expect(wb.StateError, browser.poll_ack_tokens)
         return {"main_mutation": "blocked", "dry_run_delivery": "blocked", "false_ack": False}
 
 
@@ -309,6 +411,7 @@ def main() -> int:
     cases: list[tuple[str, Callable[[], object]]] = [
         ("prose_and_frame_injection", case_prose_and_frame_injection),
         ("json_parser_attacks", case_json_parser_attacks),
+        ("supervisor_control_attacks", case_supervisor_control_attacks),
         ("deadline_replay", case_deadline_replay),
         ("command_and_environment_escape", case_command_and_environment_escape),
         ("path_traversal_and_symlink", case_path_traversal_and_symlink),
@@ -317,6 +420,8 @@ def main() -> int:
         ("dead_worker_and_late_result", case_dead_worker_and_late_result),
         ("result_identity_tampering", case_result_identity_tampering),
         ("outbox_false_ack", case_outbox_false_ack),
+        ("scoped_acknowledgement", case_scoped_acknowledgement),
+        ("bounded_web_output", case_bounded_web_output),
         ("artifact_and_package_tampering", case_artifact_and_package_tampering),
         ("protected_branch_and_browser_false_success", case_protected_branch_and_browser_false_success),
     ]

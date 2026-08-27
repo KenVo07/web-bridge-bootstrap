@@ -2,6 +2,8 @@
 state_dir = "~/.local/state/web-bridge"
 artifact_dir = "~/.local/state/web-bridge/artifacts"
 effect_timeout_seconds = 3600
+launch_receipt_grace_seconds = 5.0
+web_output_max_bytes = 16384
 
 [security]
 allowed_project_roots = ["~/src"]
@@ -21,20 +23,22 @@ argv = ["agy", "run", "--workspace", "{worktree}", "--prompt-file", "{prompt_fil
 transport = "spool"
 dry_run = true
 # For the empirical Playwright seam, switch transport to "playwright" and add
-# one machine-local connection authority. CDP attaches to an operator-launched
-# browser; it never launches or closes that browser:
+# the machine-local CDP authority below. Playwright attaches to operator-owned
+# system Chrome and never launches, closes, navigates, or owns the profile:
 # cdp_endpoint = "http://127.0.0.1:9222"
-# Legacy alternative (not used together with CDP):
-# user_data_dir = "~/.local/share/web-bridge/chromium-profile"
 # conversation_url = "https://chatgpt.com/c/<conversation>"
 # composer_selector = "#prompt-textarea[contenteditable='true']"
 # send_selector = "button[data-testid='send-button']"
 # selector_timeout_ms = 30000
-# For explicit pull-based inbound polling, all of these machine-local values are
-# additionally required. The message selector identifies only the newest
-# user-authored turn and rejects ambiguity; no background observer is installed.
+# The selectors below are examples only. Empirically qualify them against the
+# dedicated conversation before live use. Inbound selects only the newest
+# assistant-authored supervisor turn; outbound verification selects only the
+# newest user-authored result turn. No background observer is installed.
 # logical_conversation_id = "<bridge-logical-conversation-id>"
 # conversation_selector = "main#main:visible"
-# inbound_message_selector = "xpath=(.//section[starts-with(@data-testid, 'conversation-turn-')][.//*[@data-message-author-role='user']])[last()]"
-# inbound_identity_selector = "[data-message-author-role='user']"
-# inbound_content_selector = "[data-message-author-role='user'] [data-testid='collapsible-user-message-content'], [data-message-author-role='user']:not(:has([data-testid='collapsible-user-message-content']))"
+# inbound_message_selector = "xpath=(.//section[starts-with(@data-testid, 'conversation-turn-')][.//*[@data-message-author-role='assistant']])[last()]"
+# inbound_identity_selector = "[data-message-author-role='assistant']"
+# inbound_content_selector = "[data-message-author-role='assistant'] [data-message-content-root='true']"
+# outbound_message_selector = "xpath=(.//section[starts-with(@data-testid, 'conversation-turn-')][.//*[@data-message-author-role='user']])[last()]"
+# outbound_identity_selector = "[data-message-author-role='user']"
+# outbound_content_selector = "[data-message-author-role='user'] [data-testid='collapsible-user-message-content'], [data-message-author-role='user']:not(:has([data-testid='collapsible-user-message-content']))"

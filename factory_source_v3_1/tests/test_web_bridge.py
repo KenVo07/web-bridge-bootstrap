@@ -229,6 +229,7 @@ class ContractTests(unittest.TestCase):
         schema_actions = set(wb.command_schema()["properties"]["action"]["enum"])
         self.assertEqual(schema_actions, wb.ALLOWED_ACTIONS)
         self.assertEqual(wb.effect_result_schema()["properties"]["status"]["enum"], ["SUCCEEDED", "FAILED", "CANCELLED"])
+        self.assertFalse(wb.supervisor_control_schema()["additionalProperties"])
 
     def test_output_ceiling_and_launch_grace_are_configurable_and_bounded(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -749,6 +750,43 @@ class CoordinatorTests(unittest.TestCase):
                 "SELECT count(*) FROM outbox WHERE state='ACKED'"
             ).fetchone()[0],
             2,
+        )
+
+    def test_daemon_automatically_processes_web_ack_before_bundled_command(self) -> None:
+        first = self.coordinator.dispatch_text(command(action="git_status", payload={}).framed())
+        _, first_ack = self.complete_and_send(first["task"])
+        next_command = command(
+            command_id="cmd-2", idempotency_key="idem-2", action="git_status", payload={},
+            source={"provider": "chatgpt", "message_id": "retry-only-2"},
+        )
+        observed = self.observed_control(
+            ack_token=first_ack,
+            embedded_command=next_command,
+            provider_message_id="assistant-control-2",
+        )
+
+        class FakeTransport:
+            def poll_controls(self, limit: int = 100) -> list[wb.TransportControl]:
+                return [observed]
+
+            def deliver(self, message_id: str, framed_result: str) -> None:
+                raise AssertionError("tick is patched for this causal ingress test")
+
+        daemon = wb.BridgeDaemon(self.coordinator, FakeTransport(), poll_seconds=0.05)
+        with mock.patch.object(
+            self.coordinator,
+            "tick",
+            return_value={"recovery": [], "launched": [], "delivered": [], "at": wb.utcnow()},
+        ):
+            cycle = daemon.one_cycle()
+        self.assertEqual(cycle["rejected"], [])
+        self.assertTrue(cycle["accepted"][0]["acknowledged"])
+        self.assertTrue(cycle["accepted"][0]["command"]["accepted"])
+        self.assertEqual(
+            self.coordinator.store.connection.execute(
+                "SELECT state FROM outbox WHERE ack_token=?", (first_ack,)
+            ).fetchone()[0],
+            "ACKED",
         )
 
     def test_git_preconditions_are_enforced_before_acceptance(self) -> None:
@@ -1545,7 +1583,7 @@ class EffectAdapterDoctorTests(unittest.TestCase):
             wb.export_schemas(schema_dir)
             expected = {
                 "command-envelope-v1.json", "effect-request-v1.json", "effect-result-v1.json",
-                "state-package-v1.json", "prebuilt-package-v1.json",
+                "state-package-v1.json", "prebuilt-package-v1.json", "supervisor-control-v1.json",
             }
             self.assertEqual({p.name for p in schema_dir.iterdir()}, expected)
             for path in schema_dir.iterdir():

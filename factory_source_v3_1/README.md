@@ -1,19 +1,20 @@
-# Web Bridge Bootstrap — Factory Source V3.1.1
+# Web Bridge Bootstrap — Factory Source V3.1.2
 
 This directory is a self-contained, dependency-free factory implementation of the Web Bridge bootstrap. The audited runtime is stored as three reviewable source parts and deterministically materialized as `web_bridge.py` by `materialize.py`. Contracts, SQLite state, effect authorization, detached execution, recovery, routing, packages, transports, Doctor, CLI, tests, red-team, and handoff policy are all part of this remote source tree.
 
 ## Locked product properties
 
-- Only a single explicitly framed, versioned JSON command is executable. Arbitrary Web prose is inert.
+- Only an exact assistant-authored `WEB_BRIDGE_CONTROL_V1` can carry a validated command or scoped ACK. Arbitrary prose and user-authored turns are inert.
 - SQLite WAL state—not browser pages or native agent conversations—owns continuity.
 - A unique semantic/effect identity is committed before a local effect can launch.
-- Launch is transactionally claimed. A crash after launch authorization but before a trustworthy terminal result becomes `AMBIGUOUS`; it is never automatically replayed.
+- Launch is transactionally claimed. A missing start receipt waits only through a bounded persistent grace, then becomes `AMBIGUOUS`; it is never automatically replayed.
 - Terminal result and durable Web outbox insertion are one transaction. `SENT` is not `ACKED`.
 - Logical conversations survive page/session rotation.
 - Generic execution is argv-only, shell-free, command-allowlisted, cwd-contained, and credential-scrubbed.
 - Mutations require the configured checkpoint branch; `main` and `master` are blocked.
 - StatePackage and PrebuiltPackage are deterministic, content-addressed, manifest-verified ZIPs with zip-slip and symlink rejection.
-- Spool transport is deterministic and usable now. Playwright, Codex, and AGY are prebuilt empirical seams with probes, dry-run defaults, and compatibility authority.
+- Spool transport remains deterministic. Operational Playwright attaches only to operator-owned system Chrome over loopback CDP, validates assistant inbound/user outbound roles, and suppresses duplicate result clicks across retry/reload.
+- Full stdout/stderr remains content-addressed while bounded UTF-8-safe output and truncation/digest metadata are included in Web-visible terminal results.
 
 ## Clean bootstrap
 
@@ -47,10 +48,21 @@ python3 web_bridge.py --config config.example.toml doctor
 
 No command is inferred from text outside this frame.
 
+## Supervisor control frame
+
+```text
+<<<WEB_BRIDGE_CONTROL_V1>>>
+{"protocol_version":1,"conversation_id":"...","ack_token":null,"command":{...}}
+<<<END_WEB_BRIDGE_CONTROL_V1>>>
+```
+
+For Playwright operation, the complete frame must be the exact body of one uniquely scoped assistant-authored turn. ACK is processed before a bundled command and is valid only for an outbox row in the same conversation.
+
 ## Status semantics
 
 - `PREPARED`: intent and effect identity are durable; launch not authorized yet.
 - `LAUNCHING` (effect) / `RUNNING` (task): launch authorization is claimed; duplicate launch is blocked.
+- `AWAITING_START_RECEIPT` (recovery decision): still inside bounded receipt grace; no replay or terminal transition.
 - `RUNNING`: matching process receipt is observable.
 - `AMBIGUOUS`: an effect may have happened but terminal evidence is absent; manual/evidence-based resolution only.
 - `SUCCEEDED`, `FAILED`, `CANCELLED`: terminal.

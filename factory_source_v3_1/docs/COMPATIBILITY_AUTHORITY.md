@@ -1,4 +1,4 @@
-# Compatibility Authority and Escalation Policy — Web Bridge Bootstrap V3.1
+# Compatibility Authority and Escalation Policy — Web Bridge Bootstrap V3.1.2
 
 ## 1. Authority order
 
@@ -43,7 +43,7 @@ Machine-local configuration is authoritative only for these facts:
 - executable-name and environment-name allowlists;
 - protected and checkpoint branch names;
 - direct argv/probe templates for installed agent versions;
-- Web profile path, conversation URL, selectors, and bounded timeouts;
+- loopback CDP endpoint, conversation URL, assistant/user role-scoped selectors, and bounded timeouts;
 - endpoint capacity, health, and metadata;
 - dry-run/live enablement explicitly approved by the operator.
 
@@ -80,6 +80,8 @@ Do not implement any of the following locally without explicit architecture revi
 - moving launch authorization after process creation;
 - automatically replaying LAUNCHING, RUNNING, or AMBIGUOUS work without conclusive non-execution evidence;
 - treating provider visibility, browser click success, or native-session output as durable ACK;
+- accepting a user-authored turn as supervisor authority or separating a bundled Web ACK from its next command;
+- launching or owning the authenticated browser profile instead of attaching to operator-owned Chrome over loopback CDP;
 - invoking shells, generic Git, SSH, download tools, or unrestricted executables;
 - inheriting unrestricted environment variables or secret values;
 - permitting path escape, symlink traversal, protected-branch mutation, merge, or direct-main push;
@@ -137,7 +139,7 @@ Action: spool remains GREEN. Install optional Playwright only on the target host
 
 Status: YELLOW.
 
-Action: operator logs into a dedicated persistent profile manually. Do not automate credential capture or export profile data.
+Action: operator launches and authenticates system Google Chrome manually with remote debugging bound to loopback. The bridge attaches at `http://127.0.0.1:9222`; it must not launch/close Chrome, call `launchPersistentContext`, or read/copy cookies or browser storage.
 
 ### Selector matches zero elements
 
@@ -161,7 +163,13 @@ Action: do not create a second local effect. Reconcile durable outbox and messag
 
 Status: transport observation only.
 
-Action: mark SENT if delivery call completed according to adapter policy. Do not mark ACKED without the exact bridge ack token.
+Action: mark SENT only after the exact latest user-authored body equals the durable result frame. On retry/restart/reload, exact visibility suppresses a second click; the same durable message identity with different content fails closed. Do not mark ACKED without the exact token in an assistant-authored supervisor control.
+
+### Assistant control contains ACK and command
+
+Status: bounded only when the exact strict `WEB_BRIDGE_CONTROL_V1` frame is the complete assistant turn.
+
+Action: validate conversation/provider/source authority, process the scoped ACK first, and dispatch the bundled command only if the ACK is valid and no older unacknowledged result remains. Replays keep ACK and command idempotent. User-authored controls and arbitrary assistant prose remain inert or rejected.
 
 ### Rate limit, CAPTCHA, provider experiment, or anti-automation challenge
 

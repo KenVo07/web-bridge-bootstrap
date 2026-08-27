@@ -3,21 +3,98 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
-    "data": {"type": "object"},
-    "effect_key": {"type": "string"},
-    "error": {"type": ["object", "null"]},
-    "exit_code": {"type": ["integer", "null"]},
-    "finished_at": {"format": "date-time", "type": "string"},
-    "protocol_version": {"const": 1},
-    "started_at": {"format": "date-time", "type": "string"},
-    "status": {"enum": ["SUCCEEDED", "FAILED", "CANCELLED"]},
-    "stderr_artifact": {"type": ["string", "null"]},
-    "stdout_artifact": {"type": ["string", "null"]},
-    "task_id": {"type": "string"}
+    "data": {
+      "type": "object"
+    },
+    "effect_key": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "type": "string"
+    },
+    "error": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "exit_code": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "finished_at": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "protocol_version": {
+      "const": 1
+    },
+    "started_at": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED"
+      ]
+    },
+    "stderr_artifact": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "stdout_artifact": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "task_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "type": "string"
+    },
+    "web_stderr": {
+      "type": "string"
+    },
+    "web_stderr_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "web_stderr_truncated": {
+      "type": "boolean"
+    },
+    "web_stdout": {
+      "type": "string"
+    },
+    "web_stdout_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "web_stdout_truncated": {
+      "type": "boolean"
+    }
   },
   "required": [
-    "protocol_version", "effect_key", "task_id", "status", "started_at", "finished_at",
-    "exit_code", "stdout_artifact", "stderr_artifact", "data", "error"
+    "protocol_version",
+    "effect_key",
+    "task_id",
+    "status",
+    "started_at",
+    "finished_at",
+    "exit_code",
+    "stdout_artifact",
+    "stderr_artifact",
+    "data",
+    "error",
+    "web_stdout",
+    "web_stdout_truncated",
+    "web_stdout_sha256",
+    "web_stderr",
+    "web_stderr_truncated",
+    "web_stderr_sha256"
   ],
   "type": "object"
 }

@@ -1,0 +1,141 @@
+{
+  "$id": "https://web-bridge.local/schema/supervisor-control-v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "anyOf": [
+    {
+      "properties": {
+        "ack_token": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
+          "type": "object"
+        }
+      }
+    }
+  ],
+  "properties": {
+    "ack_token": {
+      "oneOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "command": {
+      "oneOf": [
+        {
+          "$id": "https://web-bridge.local/schema/command-envelope-v1.json",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "enum": [
+                "build_prebuilt_package",
+                "build_state_package",
+                "doctor",
+                "git_checkpoint",
+                "git_diff",
+                "git_status",
+                "run_agent",
+                "run_argv"
+              ]
+            },
+            "command_id": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            "conversation_id": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            "deadline": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            "issued_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "payload": {
+              "type": "object"
+            },
+            "preconditions": {
+              "additionalProperties": false,
+              "properties": {
+                "expected_branch": {
+                  "type": "string"
+                },
+                "expected_head": {
+                  "type": "string"
+                },
+                "expected_tree": {
+                  "type": "string"
+                },
+                "require_clean": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "project_id": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            "protocol_version": {
+              "const": 1
+            },
+            "source": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "project_id",
+            "conversation_id",
+            "action",
+            "payload",
+            "idempotency_key",
+            "issued_at",
+            "deadline",
+            "preconditions",
+            "source"
+          ],
+          "title": "Web Bridge Command Envelope V1",
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "conversation_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "type": "string"
+    },
+    "protocol_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "protocol_version",
+    "conversation_id",
+    "ack_token",
+    "command"
+  ],
+  "title": "Web Bridge Supervisor Control V1",
+  "type": "object"
+}

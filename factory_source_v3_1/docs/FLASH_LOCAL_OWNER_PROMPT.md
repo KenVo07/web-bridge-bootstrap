@@ -1,11 +1,11 @@
-# Local-Owner Execution Prompt — Web Bridge Bootstrap V3.1.1
+# Local-Owner Execution Prompt — Web Bridge Bootstrap V3.1.2
 
 You are the **local implementation and compatibility owner**, not the product architect. Work only from the remediated factory source on:
 
 - Repository: `KenVo07/web-bridge-bootstrap`
-- Remediation branch: `factory/remediation-v3-1-1-20260827`
+- Remediation branch: `factory/remediation-v3-1-2-20260827`
 - Source root: `factory_source_v3_1/`
-- Required factory version: `3.1.1`
+- Required factory version: `3.1.2`
 
 **Forbidden qualification source.** `factory/pro-v3-1-20260827` and its head `676f1a6347152140df59b742662f42e040e06f12` are the defective immutable V3.1 baseline. They are preserved as forensic evidence only. Never fetch, check out, or qualify them as the source of record. Qualifying that tree would certify the exact defects V3.1.1 corrected.
 
@@ -15,11 +15,11 @@ Do not modify or merge `main`. Do not create a PR unless the operator separately
 
 You may not weaken, bypass, reinterpret, or silently replace any of these:
 
-1. Arbitrary Web prose is inert. Only one complete `WEB_BRIDGE_COMMAND_V1` frame with strict JSON can authorize work.
+1. Arbitrary Web prose and user-authored turns are inert. Only one complete strict assistant-authored `WEB_BRIDGE_CONTROL_V1` may carry a validated `WEB_BRIDGE_COMMAND_V1` or scoped ACK.
 2. SQLite bridge state owns tasks, effects, conversations, results, and outbox continuity. Browser pages and native agent sessions are replaceable observations.
 3. Semantic/idempotency identity and a unique effect key are durable before launch.
-4. The launch claim is durable before `Popen`. A post-authorization evidence gap becomes `AMBIGUOUS`; it is never automatically replayed.
-5. A terminal result and its durable outbox entry are committed together. `SENT` is not `ACKED`; only the exact ack token advances acknowledgement.
+4. The launch claim is durable before `Popen`. A missing start receipt waits only inside bounded persistent grace, then becomes `AMBIGUOUS`; it is never automatically replayed.
+5. A terminal result and its durable outbox entry are committed together. `SENT` is not `ACKED`; only the exact same-conversation token from an assistant control advances acknowledgement before any bundled command.
 6. Commands are argv arrays. Shell execution, generic Git execution, secret-bearing inherited environments, path escape, and symlink traversal are forbidden.
 7. Mutating work requires the configured checkpoint branch. `main` and `master` are protected.
 8. StatePackage and PrebuiltPackage remain deterministic, manifest-verified, content-addressed, and resistant to zip-slip and symlink entries.
@@ -35,7 +35,7 @@ Source identity is established by exact commit identity, not by a branch name. A
 Run from a fresh clone or a clean disposable worktree:
 
 ```bash
-git fetch origin factory/remediation-v3-1-1-20260827
+git fetch origin factory/remediation-v3-1-2-20260827
 git checkout --detach FETCH_HEAD
 git rev-parse HEAD
 git rev-parse 'HEAD^{tree}'
@@ -51,10 +51,10 @@ test "$(git rev-parse HEAD)" != "676f1a6347152140df59b742662f42e040e06f12" || ex
 # 2. The remediation must be an ancestor of, or equal to, the checked-out source.
 git merge-base --is-ancestor 676f1a6347152140df59b742662f42e040e06f12 HEAD || exit 1
 
-# 3. The V3.1.1 factory contracts must be present in this tree.
+# 3. The V3.1.2 factory contracts must be present in this tree.
 test -f factory_source_v3_1/factory/ACCEPTANCE_MATRIX.md || exit 1
 test -f factory_source_v3_1/factory/RELEASE_DURABLE_HANDOFF.md || exit 1
-grep -q '"factory_version": "3.1.1"' factory_source_v3_1/verify_factory.py || exit 1
+grep -q '"factory_version": "3.1.2"' factory_source_v3_1/verify_factory.py || exit 1
 ```
 
 Record HEAD, tree, branch, and the outcome of each check in `local_evidence/SOURCE_IDENTITY.json`. The worktree must be clean. Do not continue if the branch cannot be fetched, any check above fails, or the source identity cannot be recorded.
@@ -148,7 +148,7 @@ Store `CODEX_PROBE.json` and/or `AGY_PROBE.json`, redacted command arrays, stdou
 
 ## 7. Browser and ChatGPT compatibility probes
 
-Use a dedicated persistent browser profile that the operator logs into manually. Do not export or commit the profile.
+Use operator-launched authenticated system Google Chrome attached only through loopback CDP at `http://127.0.0.1:9222`. Never launch/close Chrome, invoke `launchPersistentContext`, or read/copy cookies or browser storage.
 
 1. Keep the production transport set to `spool` while validating deterministic end-to-end behavior.
 2. Install the optional Playwright dependency only on the target host.
@@ -157,12 +157,12 @@ Use a dedicated persistent browser profile that the operator logs into manually.
 5. With `dry_run=true`, verify that no message is sent and no false acknowledgement is produced.
 6. With explicit operator approval, set `dry_run=false` and deliver one harmless, uniquely identified result frame to a disposable ChatGPT conversation.
 7. Record page URL before/after, selector match counts, send click outcome, visible unique marker, provider timestamp, and screenshot hash. Do not record cookies or unrelated conversation content.
-8. Do not mark the durable outbox row ACKED merely because the message appears in the UI. Exercise the exact bridge ack token through the configured acknowledgement path.
+8. Require exact latest user-authored result equality before SENT, then retry across reload and prove zero duplicate clicks. Do not mark ACKED from visibility; the exact token must arrive in an assistant-authored control.
 
 Inbound browser polling is a bounded pull seam, not broad DOM scraping or prompt interpretation. Enable it only for an explicit poll against an exact existing conversation page and only after all of the following are observed and documented:
 
 - a uniquely scoped container for the target conversation;
-- exact extraction of one complete command frame;
+- exact extraction of one complete assistant-authored supervisor-control frame;
 - stable message identity or a content digest preventing duplicate ingestion;
 - deterministic behavior across reload and page replacement;
 - proof that text outside the frame is ignored;
@@ -170,7 +170,7 @@ Inbound browser polling is a bounded pull seam, not broad DOM scraping or prompt
 
 The poll must reject zero or multiple page/container matches and multiple
 message/identity/content matches. A zero-match newest-message selector is inert. It may
-read only that one user-authored content node, must never install a permanent
+read only that one assistant-authored content node, must never install a permanent
 observer, and must bind the stable provider message ID when present. If that ID
 is absent, derive a deterministic identity from the logical conversation and
 normalized frame content; never invent a random identity.
@@ -182,10 +182,10 @@ Selector drift, login challenge, rate limit, CAPTCHA, provider experiment, or am
 Follow `docs/LIVE_CANARY_RUNBOOK.md`. At minimum, demonstrate:
 
 1. crash after PREPARED but before launch -> restart reports `SAFE_NOT_STARTED` and launches at most once;
-2. loss after LAUNCHING but before a trustworthy start/result receipt -> `AMBIGUOUS_LAUNCH_GAP`, no automatic replay;
+2. loss after LAUNCHING but before a trustworthy start/result receipt -> inside grace `AWAITING_START_RECEIPT`, after expiry `AMBIGUOUS_LAUNCH_GAP`, no automatic replay;
 3. result file written before DB ingestion -> restart ingests exactly once;
 4. outbox committed before delivery -> restart redelivers the same message ID without another local effect;
-5. message SENT before ack -> state remains SENT until the exact ack token appears;
+5. message SENT before ACK -> state remains SENT until the exact same-conversation token appears in an assistant control;
 6. browser page replacement -> same logical conversation, no duplicate task/effect.
 
 Use only disposable repositories and non-protected branches. Preserve state database copies, result/started receipts, task/effect rows, and outbox rows for each canary.
@@ -194,7 +194,7 @@ Use only disposable repositories and non-protected branches. Preserve state data
 
 You may change only:
 
-- machine-local paths, timeouts, selector strings, and profile location;
+- machine-local paths, bounded timeouts, selector strings, and the locked loopback CDP endpoint;
 - machine-local direct argv/probe templates;
 - explicit endpoint capacity/health metadata;
 - a narrowly scoped adapter implementation when an observed target version requires it, accompanied by a fake, regression test, compatibility record, and full verifier rerun;

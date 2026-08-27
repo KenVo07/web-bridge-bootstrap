@@ -303,9 +303,9 @@ def case_outbox_false_ack() -> dict[str, object]:
             row = store.connection.execute("SELECT ack_token FROM outbox WHERE message_id=?", (message,)).fetchone()
             store.mark_sent(message)
             assert store.connection.execute("SELECT state FROM outbox WHERE message_id=?", (message,)).fetchone()[0] == "SENT"
-            assert not store.acknowledge("ack-forged")
+            assert not store.acknowledge("ack-forged", "conversation-red")
             assert store.connection.execute("SELECT state FROM outbox WHERE message_id=?", (message,)).fetchone()[0] == "SENT"
-            assert store.acknowledge(row["ack_token"])
+            assert store.acknowledge(row["ack_token"], "conversation-red")
             return {
                 "provider_send_is_ack": False,
                 "forged_ack": "rejected",

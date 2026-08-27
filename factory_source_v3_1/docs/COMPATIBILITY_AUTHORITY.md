@@ -43,7 +43,7 @@ Machine-local configuration is authoritative only for these facts:
 - executable-name and environment-name allowlists;
 - protected and checkpoint branch names;
 - direct argv/probe templates for installed agent versions;
-- loopback CDP endpoint, conversation URL, assistant/user role-scoped selectors, and bounded timeouts;
+- loopback CDP endpoint, conversation URL, assistant/user role-scoped selectors (including an optional exact assistant disclosure control), and bounded timeouts;
 - endpoint capacity, health, and metadata;
 - dry-run/live enablement explicitly approved by the operator.
 
@@ -153,6 +153,12 @@ Status: RED until narrowed.
 
 Action: do not send or extract. Introduce a uniquely scoped container rule and fake-backed regression test.
 
+### Long assistant turn is collapsed
+
+Status: YELLOW until the disclosure and content selectors are uniquely qualified.
+
+Action: configure at most one exact disclosure control inside the newest assistant turn, click it synchronously, then extract only the separately scoped content node. Multiple disclosure matches stop browser operation; UI labels never enter control-frame text.
+
 ### Click/send times out or page changes during send
 
 Status: YELLOW/RED; outcome ambiguous.
@@ -163,7 +169,7 @@ Action: do not create a second local effect. Reconcile durable outbox and messag
 
 Status: transport observation only.
 
-Action: mark SENT only after the exact latest user-authored body equals the durable result frame. On retry/restart/reload, exact visibility suppresses a second click; the same durable message identity with different content fails closed. Do not mark ACKED without the exact token in an assistant-authored supervisor control.
+Action: first require the durable result conversation to equal the configured logical conversation. Mark SENT only after the exact latest user-authored body equals the durable result frame. On retry/restart/reload, exact visibility suppresses a second click; any visible same durable message identity with different or malformed content fails closed. Do not mark ACKED without the exact token in an assistant-authored supervisor control.
 
 ### Assistant control contains ACK and command
 

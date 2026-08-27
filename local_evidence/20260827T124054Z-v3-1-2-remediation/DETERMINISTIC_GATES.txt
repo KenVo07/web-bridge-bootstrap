@@ -1,0 +1,32 @@
+# V3.1.2 DETERMINISTIC GATES
+# recorded 2026-08-27T12:40:54Z on Linux 7.0.0-28-generic x86_64
+# python: Python 3.12.3
+# cwd: factory_source_v3_1
+
+$ python3 materialize.py
+    }
+  ],
+  "schema": "web-bridge-materialization/v1",
+  "sha256": "c02fbbfa826d5fa18ec5f391c169716792a6c40ad805a827f1875583daaaea69",
+  "target": "web_bridge.py"
+}
+exit=0
+
+$ python3 -m py_compile web_bridge.py materialize.py tests/test_web_bridge.py run_red_team.py verify_factory.py
+exit=0
+
+$ python3 -m unittest discover -s tests -v
+----------------------------------------------------------------------
+Ran 84 tests in 5.157s
+
+OK
+
+$ python3 run_red_team.py
+  "schema": "web-bridge-red-team/v1",
+  "status": "PASS",
+  "total": 15
+}
+exit=0
+
+$ python3 verify_factory.py --json factory/verification/FACTORY_VERIFICATION.json
+exit=0 factory_verification=PASS

@@ -1,0 +1,65 @@
+# INDEPENDENT ADVERSARIAL PROBE (review items A-I)
+# recorded 2026-08-27T12:41:16Z
+
+$ python3 adversarial_probe_core.py
+
+=== probe_ack_atomicity_and_isolation ===
+[PASS] I actual agent stdout in web_stdout 'ok'
+[PASS] I full artifact digest preserved 
+[PASS] A PENDING result is not ACK-able (state=PENDING)
+[PASS] A cross-conversation bundled command rejected ContractError
+[PASS] A prior result NOT acked by rejected control (state=SENT)
+[PASS] A no task created by rejected control (tasks=1)
+[PASS] A forged ACK token rejected ContractError
+[PASS] B wrong-conversation ACK rejected 
+[PASS] B conversation A result unaffected by conversation B ACK 
+[PASS] 7 user-authored control refused as authority 
+[PASS] A correct scoped ACK consumed 
+[PASS] A repeated identical control is idempotent 
+
+=== probe_v311_upgrade_safety ===
+[PASS] C/13 V3.1.1 request without web_output_max_bytes still parses 
+[PASS] C legacy receipt ingestible without rerun 
+[PASS] C full artifact digest preserved 
+[PASS] C deterministic bounded Web output derived 
+[PASS] C completes/outboxes exactly once 
+[PASS] 18 partially extended result rejected 
+
+=== probe_disclosure_selector_and_bounds ===
+[PASS] F clean assistant control accepted 
+[PASS] F disclosure text surrounding frame fails closed 
+[PASS] G ambiguity fails closed: 2 conversation matches 
+[PASS] G ambiguity fails closed: 2 message matches 
+[PASS] G ambiguity fails closed: 2 identity matches 
+[PASS] G ambiguity fails closed: 2 content matches 
+[PASS] 7 user-role DOM turn refused 
+[PASS] 10 wrong logical conversation refused 
+[PASS] 17 UTF-8-safe truncation (14 bytes)
+
+=== probe_launch_grace ===
+[PASS] H inside grace -> AWAITING_START_RECEIPT [{'effect_key': 'effect-3937af5e8ec2d487ccd6e0faa0fc52e0880cce85142b9cb4', 'decision': 'AWAITING_START_RECEIPT'}]
+[PASS] H after grace -> AMBIGUOUS_LAUNCH_GAP [{'effect_key': 'effect-3937af5e8ec2d487ccd6e0faa0fc52e0880cce85142b9cb4', 'decision': 'AMBIGUOUS_LAUNCH_GAP'}]
+[PASS] H ambiguous is never automatically replayed 
+
+=== probe_transport_factory ===
+[PASS] 20 spool transport selected 
+[PASS] 20 unknown transport fails closed 
+[PASS] 16 non-loopback CDP endpoint refused 
+
+==== ADVERSARIAL PROBE: 33/33 PASS ====
+
+$ python3 adversarial_probe_browser_delivery.py
+[PASS] D exact visible result causes zero click (clicks=0)
+[PASS] D first delivery clicks exactly once (clicks=1)
+[PASS] D restart after click causes no second click (clicks=1)
+[PASS] E conflicting visible same-identity fails closed (clicks=0)
+[PASS] E no click issued on conflict 
+[PASS] E malformed visible frame with identity fails closed 
+[PASS] 10 wrong-conversation result refused before composer 
+[PASS] 11 message_id mismatch refused 
+[PASS] G/12 ambiguous outbound selector fails closed 
+[PASS] G/12 inbound selector failure suppresses delivery this cycle (delivered=[])
+[PASS] G/12 selector failure surfaced as rejection 
+[PASS] G/12 durable result retained as PENDING, not lost (pending=1)
+
+==== BROWSER DELIVERY PROBE: 12/12 PASS ====

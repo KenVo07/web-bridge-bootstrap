@@ -1,0 +1,60 @@
+{
+  "gates": {
+    "factory_verifier": "PASS",
+    "independent_adversarial_probe": "45/45 PASS",
+    "materialize": "PASS",
+    "py_compile": "PASS",
+    "red_team": "15/15 PASS",
+    "unit_tests": "84/84 PASS"
+  },
+  "materialized_web_bridge_sha256": "c02fbbfa826d5fa18ec5f391c169716792a6c40ad805a827f1875583daaaea69",
+  "recorded_at": "2026-08-27T12:41:35.086196Z",
+  "recovery_branch": "recovery/codex-v3-1-2-interrupted-20260827",
+  "recovery_head": "cc84b5f365a9a2c8fc42a3e65f2b47c1b2902c8a",
+  "recovery_tree": "76514ddb2f45a23f4dd5c14f955db9718297a2ca",
+  "remediation_branch": "factory/remediation-v3-1-2-20260827",
+  "schema": "web-bridge-source-identity/v1",
+  "source_files": {
+    "config.example.toml": {
+      "sha256": "e7c886ea479408a48e0d4b0153dd96a1f622b4f069a4b4946e15997f84709715",
+      "size": 2716
+    },
+    "materialize.py": {
+      "sha256": "c97977efd8f69eafdcee616f36b9c82f71379c98321a5eddd3c35a061114682c",
+      "size": 1469
+    },
+    "pyproject.toml": {
+      "sha256": "83f62104f6003e760a0b0de8b023b5f64f7f0775df6bebd849e92eaa777496e3",
+      "size": 415
+    },
+    "run_red_team.py": {
+      "sha256": "57fdd33e97835c61bef4f91500b163a116e8fb54de63f59fcc854d35bcdfcf81",
+      "size": 20576
+    },
+    "source_parts/00_contracts_state.py.inc": {
+      "sha256": "c482cf2967171a53133de2a64db9cba37a4e9ef42d8584d577ef97a9ba980981",
+      "size": 50923
+    },
+    "source_parts/01_effects_packages_recovery.py.inc": {
+      "sha256": "a425366007e0d3588b8c1c78148bcac4a9d53b3de4c9865971f7c90193f9e96c",
+      "size": 29533
+    },
+    "source_parts/02_transports_coordinator_cli.py.inc": {
+      "sha256": "dd8735d8fbf02520f1bf620bd8173f84ab00065a3ef558652577ddbf327e8ff6",
+      "size": 47289
+    },
+    "tests/test_web_bridge.py": {
+      "sha256": "ba02762d520800aec41d3e90020bcf9b47745b09b91f79db7ed189b09f5b3ce5",
+      "size": 83378
+    },
+    "verify_factory.py": {
+      "sha256": "e110281ddf5eca53eec58338165fedcb8b86c208f12dc2922921e40d5f1af7b8",
+      "size": 12810
+    }
+  },
+  "v3_1_1_base_head": "75408a0ae4a8fad0ebb91b1d9ee5a7f198d6dd2b",
+  "v3_1_1_base_tree": "d3a8b97906a3675529258b39c2643e7b8c7ab751",
+  "v3_1_1_factory_ancestor": "5f7a4c7b8a476ec822729a6920df3ff021ef7270",
+  "v3_1_1_qualified_parent": "3dfe0d66c0dc6d3895b2f19d56d7fbea077664bd",
+  "version": "3.1.2"
+}

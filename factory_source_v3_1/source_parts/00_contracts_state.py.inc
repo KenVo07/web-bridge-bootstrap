@@ -395,7 +395,7 @@ class EffectRequest:
     def from_dict(cls, obj: Mapping[str, Any]) -> "EffectRequest":
         allowed = {f.name for f in dataclasses.fields(cls)}
         reject_unknown(obj, allowed, "effect request")
-        missing = allowed - set(obj)
+        missing = allowed - {"web_output_max_bytes"} - set(obj)
         if missing:
             raise ContractError(f"missing effect request fields: {sorted(missing)}")
         if obj["protocol_version"] != PROTOCOL_VERSION:
@@ -403,7 +403,7 @@ class EffectRequest:
         timeout = obj["timeout_seconds"]
         if not isinstance(timeout, int) or not 1 <= timeout <= 86400:
             raise ContractError("timeout_seconds outside 1..86400")
-        web_output_max_bytes = obj["web_output_max_bytes"]
+        web_output_max_bytes = obj.get("web_output_max_bytes", DEFAULT_WEB_OUTPUT_MAX_BYTES)
         if (
             not isinstance(web_output_max_bytes, int)
             or isinstance(web_output_max_bytes, bool)
@@ -471,17 +471,35 @@ class EffectResult:
     def from_dict(cls, obj: Mapping[str, Any]) -> "EffectResult":
         allowed = {f.name for f in dataclasses.fields(cls)}
         reject_unknown(obj, allowed, "effect result")
-        missing = allowed - set(obj)
+        web_fields = {
+            "web_stdout", "web_stdout_truncated", "web_stdout_sha256",
+            "web_stderr", "web_stderr_truncated", "web_stderr_sha256",
+        }
+        present_web_fields = web_fields & set(obj)
+        if present_web_fields and present_web_fields != web_fields:
+            missing_web_fields = web_fields - present_web_fields
+            raise ContractError(f"missing effect result Web fields: {sorted(missing_web_fields)}")
+        missing = allowed - web_fields - set(obj)
         if missing:
             raise ContractError(f"missing effect result fields: {sorted(missing)}")
         if obj["protocol_version"] != PROTOCOL_VERSION:
             raise ContractError("unsupported effect result protocol")
         if obj["status"] not in {"SUCCEEDED", "FAILED", "CANCELLED"}:
             raise ContractError("invalid terminal result status")
+        normalized = dict(obj)
+        if not present_web_fields:
+            normalized.update({
+                "web_stdout": "",
+                "web_stdout_truncated": False,
+                "web_stdout_sha256": EMPTY_SHA256,
+                "web_stderr": "",
+                "web_stderr_truncated": False,
+                "web_stderr_sha256": EMPTY_SHA256,
+            })
         for prefix in ("stdout", "stderr"):
-            inline = obj[f"web_{prefix}"]
-            truncated = obj[f"web_{prefix}_truncated"]
-            digest = obj[f"web_{prefix}_sha256"]
+            inline = normalized[f"web_{prefix}"]
+            truncated = normalized[f"web_{prefix}_truncated"]
+            digest = normalized[f"web_{prefix}_sha256"]
             if not isinstance(inline, str) or len(inline.encode("utf-8")) > MAX_WEB_OUTPUT_MAX_BYTES:
                 raise ContractError(f"web_{prefix} exceeds bounded UTF-8 ceiling")
             if not isinstance(truncated, bool):
@@ -490,7 +508,7 @@ class EffectResult:
                 raise ContractError(f"web_{prefix}_sha256 must be a SHA-256 digest")
             if sha256_bytes(inline.encode("utf-8")) != digest:
                 raise ContractError(f"web_{prefix}_sha256 does not match inline content")
-        return cls(**dict(obj))
+        return cls(**normalized)
 
     def framed(self) -> str:
         return f"{RESULT_BEGIN}\n{canonical_json(self.as_dict())}\n{RESULT_END}"
@@ -1035,26 +1053,30 @@ class Store:
                 (utcnow(), message_id),
             )
 
-    def acknowledge(self, ack_token: str, conversation_id: str | None = None) -> bool:
+    def acknowledgement_conversation(self, ack_token: str) -> str | None:
         require_id(ack_token, "ack_token")
-        if conversation_id is not None:
-            require_id(conversation_id, "conversation_id")
+        row = self.connection.execute(
+            "SELECT conversation_id FROM outbox WHERE ack_token=?", (ack_token,)
+        ).fetchone()
+        return str(row["conversation_id"]) if row is not None else None
+
+    def acknowledge(self, ack_token: str, conversation_id: str) -> bool:
+        require_id(ack_token, "ack_token")
+        require_id(conversation_id, "conversation_id")
         with self.transaction() as tx:
-            if conversation_id is None:
-                row = tx.execute(
-                    "SELECT message_id,state FROM outbox WHERE ack_token=?", (ack_token,)
-                ).fetchone()
-            else:
-                row = tx.execute(
-                    "SELECT message_id,state FROM outbox WHERE ack_token=? AND conversation_id=?",
-                    (ack_token, conversation_id),
-                ).fetchone()
+            row = tx.execute(
+                "SELECT message_id,state FROM outbox WHERE ack_token=? AND conversation_id=?",
+                (ack_token, conversation_id),
+            ).fetchone()
             if row is None:
                 return False
             if row["state"] not in {"SENT", "ACKED"}:
                 return False
             if row["state"] != "ACKED":
-                tx.execute("UPDATE outbox SET state='ACKED',acked_at=? WHERE ack_token=?", (utcnow(), ack_token))
+                tx.execute(
+                    "UPDATE outbox SET state='ACKED',acked_at=? WHERE ack_token=? AND conversation_id=?",
+                    (utcnow(), ack_token, conversation_id),
+                )
             return True
 
     def rotate_transport(self, conversation_id: str, provider: str, locator: str | None) -> str:

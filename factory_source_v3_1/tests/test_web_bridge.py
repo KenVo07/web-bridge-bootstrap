@@ -116,6 +116,7 @@ def playwright_profile() -> dict[str, object]:
         "inbound_message_selector": "assistant-message",
         "inbound_identity_selector": "assistant-identity",
         "inbound_content_selector": "assistant-content",
+        "inbound_disclosure_selector": "assistant-disclosure",
         "outbound_message_selector": "user-message",
         "outbound_identity_selector": "user-identity",
         "outbound_content_selector": "user-content",
@@ -230,6 +231,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(schema_actions, wb.ALLOWED_ACTIONS)
         self.assertEqual(wb.effect_result_schema()["properties"]["status"]["enum"], ["SUCCEEDED", "FAILED", "CANCELLED"])
         self.assertFalse(wb.supervisor_control_schema()["additionalProperties"])
+        self.assertNotIn("web_output_max_bytes", wb.effect_request_schema()["required"])
+        self.assertNotIn("web_stdout", wb.effect_result_schema()["required"])
 
     def test_output_ceiling_and_launch_grace_are_configurable_and_bounded(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -485,11 +488,11 @@ class StoreAndRecoveryTests(unittest.TestCase):
         self.store.mark_sent(message)
         state = self.store.connection.execute("SELECT state FROM outbox WHERE message_id=?", (message,)).fetchone()[0]
         self.assertEqual(state, "SENT")
-        self.assertTrue(self.store.acknowledge(row["ack_token"]))
-        self.assertTrue(self.store.acknowledge(row["ack_token"]))
+        self.assertTrue(self.store.acknowledge(row["ack_token"], "conversation-1"))
+        self.assertTrue(self.store.acknowledge(row["ack_token"], "conversation-1"))
         state = self.store.connection.execute("SELECT state FROM outbox WHERE message_id=?", (message,)).fetchone()[0]
         self.assertEqual(state, "ACKED")
-        self.assertFalse(self.store.acknowledge("ack-missing"))
+        self.assertFalse(self.store.acknowledge("ack-missing", "conversation-1"))
 
     def test_logical_conversation_survives_transport_rotation(self) -> None:
         task = self.accept()["task"]
@@ -597,6 +600,53 @@ class StoreAndRecoveryTests(unittest.TestCase):
         wb.atomic_json(Path(effect["result_path"]), bad.as_dict())
         with self.assertRaises(wb.StateError):
             wb.RecoveryManager(self.store).ingest_result_file(effect)
+
+    def test_v3_1_1_effect_request_and_result_remain_recoverable(self) -> None:
+        request = wb.EffectRequest(
+            1, "effect-old", "task-old", "project-1", "run_agent", {},
+            str(self.root), str(self.base / "state"), 30, ["python3"],
+            ["PATH"], {}, wb.utcnow(),
+        ).as_dict()
+        request.pop("web_output_max_bytes")
+        parsed_request = wb.EffectRequest.from_dict(request)
+        self.assertEqual(parsed_request.web_output_max_bytes, wb.DEFAULT_WEB_OUTPUT_MAX_BYTES)
+
+        task = self.accept(action="run_agent", payload={"adapter": "legacy", "prompt": "marker"})["task"]
+        effect = self.store.effect(task["effect_key"])
+        with self.store.transaction() as tx:
+            tx.execute("UPDATE effects SET state='LAUNCHING' WHERE effect_key=?", (task["effect_key"],))
+            tx.execute("UPDATE tasks SET state='RUNNING' WHERE task_id=?", (task["task_id"],))
+        artifacts = wb.ArtifactStore(Path(effect["result_path"]).parents[2] / "artifacts")
+        full_output = "legacy-agent-output-💥"
+        stdout_digest = artifacts.put_text(full_output)
+        legacy_result = wb.EffectResult(
+            1, task["effect_key"], task["task_id"], "SUCCEEDED",
+            wb.utcnow(), wb.utcnow(), 0, stdout_digest, None, {}, None,
+        ).as_dict()
+        for field in (
+            "web_stdout", "web_stdout_truncated", "web_stdout_sha256",
+            "web_stderr", "web_stderr_truncated", "web_stderr_sha256",
+        ):
+            legacy_result.pop(field)
+        wb.atomic_json(Path(effect["result_path"]), legacy_result)
+        message_id = wb.RecoveryManager(self.store).ingest_result_file(effect)
+        payload = json.loads(self.store.connection.execute(
+            "SELECT payload_json FROM outbox WHERE message_id=?", (message_id,)
+        ).fetchone()[0])
+        recovered = payload["result"]
+        self.assertEqual(recovered["web_stdout"], full_output)
+        self.assertFalse(recovered["web_stdout_truncated"])
+        self.assertEqual(recovered["stdout_artifact"], stdout_digest)
+        self.assertEqual(recovered["web_stdout_sha256"], wb.sha256_bytes(full_output.encode("utf-8")))
+
+    def test_partially_extended_effect_result_is_rejected(self) -> None:
+        result = wb.EffectResult(
+            1, "effect-1", "task-1", "SUCCEEDED", wb.utcnow(), wb.utcnow(),
+            0, None, None, {}, None,
+        ).as_dict()
+        result.pop("web_stdout")
+        with self.assertRaises(wb.ContractError):
+            wb.EffectResult.from_dict(result)
 
 
 class CoordinatorTests(unittest.TestCase):
@@ -785,6 +835,50 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(
             self.coordinator.store.connection.execute(
                 "SELECT state FROM outbox WHERE ack_token=?", (first_ack,)
+            ).fetchone()[0],
+            "ACKED",
+        )
+
+    def test_inbound_selector_failure_stops_browser_delivery_for_cycle(self) -> None:
+        class AmbiguousTransport:
+            def poll_controls(self, limit: int = 100) -> list[wb.TransportControl]:
+                raise wb.StateError("ambiguous assistant selector")
+
+            def deliver(self, message_id: str, framed_result: str) -> None:
+                raise AssertionError("browser delivery must not run after selector ambiguity")
+
+        daemon = wb.BridgeDaemon(self.coordinator, AmbiguousTransport(), poll_seconds=0.05)
+        safe_tick = {"recovery": [], "launched": [], "delivered": [], "at": wb.utcnow()}
+        with mock.patch.object(self.coordinator, "tick", return_value=safe_tick) as tick:
+            cycle = daemon.one_cycle()
+        tick.assert_called_once_with(None)
+        self.assertEqual(cycle["accepted"], [])
+        self.assertEqual(cycle["delivered"], [])
+        self.assertEqual(cycle["rejected"][0]["code"], "STATE_ERROR")
+
+    def test_spool_ack_is_resolved_to_its_durable_conversation(self) -> None:
+        first = self.coordinator.dispatch_text(command(action="git_status", payload={}).framed())
+        _, ack_token = self.complete_and_send(first["task"])
+        spool = wb.SpoolTransport(self.base / "spool-scope")
+        mismatched = command(
+            command_id="cmd-other", idempotency_key="idem-other",
+            conversation_id="conversation-other", action="git_status", payload={},
+        )
+        with self.assertRaises(wb.ContractError):
+            self.coordinator.process_control(wb.TransportControl(None, ack_token, mismatched.framed()))
+        self.assertEqual(
+            self.coordinator.store.connection.execute(
+                "SELECT state FROM outbox WHERE ack_token=?", (ack_token,)
+            ).fetchone()[0],
+            "SENT",
+        )
+        wb.atomic_write(spool.acks / ack_token, b"conversation-1\n")
+        observed = spool.poll_controls()
+        self.assertEqual(observed[0].conversation_id, "conversation-1")
+        self.assertTrue(self.coordinator.process_control(observed[0])["acknowledged"])
+        self.assertEqual(
+            self.coordinator.store.connection.execute(
+                "SELECT state FROM outbox WHERE ack_token=?", (ack_token,)
             ).fetchone()[0],
             "ACKED",
         )
@@ -995,6 +1089,18 @@ class ArtifactPackageTransportTests(unittest.TestCase):
             wb.atomic_write(spool.acks / "ack-1", b"")
             self.assertEqual(spool.poll_ack_tokens(), ["ack-1"])
             self.assertEqual(spool.poll_ack_tokens(), [])
+            wb.atomic_write(spool.acks / "ack-2", b"")
+            wb.atomic_write(spool.acks / "ack-3", b"")
+            self.assertEqual(
+                [item.ack_token for item in spool.poll_controls(limit=1)], ["ack-2"]
+            )
+            self.assertEqual(
+                [item.ack_token for item in spool.poll_controls(limit=1)], ["ack-3"]
+            )
+            wb.atomic_write(spool.acks / "ack-4", b"conversation-1\n")
+            scoped = spool.poll_controls(limit=1)
+            self.assertEqual(scoped[0].ack_token, "ack-4")
+            self.assertEqual(scoped[0].conversation_id, "conversation-1")
 
     def test_playwright_seam_defaults_to_dry_run_and_never_false_acks(self) -> None:
         profile = playwright_profile()
@@ -1055,7 +1161,9 @@ class BrowserDeliveryTests(unittest.TestCase):
         return (
             wb.RESULT_BEGIN
             + "\n"
-            + wb.canonical_json({"message_id": message_id, "value": value})
+            + wb.canonical_json({
+                "conversation_id": "conversation-1", "message_id": message_id, "value": value,
+            })
             + "\n"
             + wb.RESULT_END
         )
@@ -1143,6 +1251,21 @@ class BrowserDeliveryTests(unittest.TestCase):
         transport = self.FakeTransport(page)
         with self.assertRaises(wb.StateError):
             transport.deliver("msg-1", self.result_frame("msg-1"))
+        self.assertEqual(page.clicks, 0)
+
+    def test_visible_same_identity_without_result_markers_fails_closed(self) -> None:
+        page = self.FakePage("corrupt visible durable identity msg-1")
+        transport = self.FakeTransport(page)
+        with self.assertRaises(wb.StateError):
+            transport.deliver("msg-1", self.result_frame("msg-1"))
+        self.assertEqual(page.clicks, 0)
+
+    def test_result_for_wrong_logical_conversation_is_rejected_before_click(self) -> None:
+        frame = self.result_frame("msg-1").replace("conversation-1", "conversation-2")
+        page = self.FakePage(None)
+        transport = self.FakeTransport(page)
+        with self.assertRaises(wb.ContractError):
+            transport.deliver("msg-1", frame)
         self.assertEqual(page.clicks, 0)
 
 
@@ -1325,6 +1448,7 @@ class PlaywrightInboundTests(unittest.TestCase):
             "content": (
                 "[data-message-author-role='assistant'] [data-message-content-root='true']"
             ),
+            "disclosure": "button[data-testid='assistant-message-disclosure']",
             "composer": "#prompt-textarea[contenteditable='true']",
             "send": "button[data-testid='send-button']",
         }
@@ -1346,10 +1470,14 @@ class PlaywrightInboundTests(unittest.TestCase):
                     return identity
                 if self.name == "message" and selector == selectors["content"]:
                     return content
+                if self.name == "message" and selector == selectors["disclosure"]:
+                    return disclosure
                 raise AssertionError(f"unexpected nested selector: {self.name} {selector}")
 
             def inner_text(self) -> str:
                 calls.append((f"{self.name}.inner_text", True))
+                if self.name == "content" and ("disclosure.click", True) not in calls:
+                    return "truncated content"
                 return frame
 
             def get_attribute(self, name: str) -> str | None:
@@ -1373,6 +1501,7 @@ class PlaywrightInboundTests(unittest.TestCase):
         message = FakeLocator("message")
         identity = FakeLocator("identity")
         content = FakeLocator("content")
+        disclosure = FakeLocator("disclosure")
         composer = FakeLocator("composer")
         sender = FakeLocator("send")
 
@@ -1420,6 +1549,7 @@ class PlaywrightInboundTests(unittest.TestCase):
             "inbound_message_selector": selectors["message"],
             "inbound_identity_selector": selectors["identity"],
             "inbound_content_selector": selectors["content"],
+            "inbound_disclosure_selector": selectors["disclosure"],
             "outbound_message_selector": "outbound-message",
             "outbound_identity_selector": "outbound-identity",
             "outbound_content_selector": "outbound-content",
@@ -1441,6 +1571,9 @@ class PlaywrightInboundTests(unittest.TestCase):
         self.assertIn(("conversation.locator", selectors["message"]), calls)
         self.assertIn(("message.locator", selectors["identity"]), calls)
         self.assertIn(("message.locator", selectors["content"]), calls)
+        self.assertIn(("message.locator", selectors["disclosure"]), calls)
+        self.assertEqual(calls.count(("disclosure.click", True)), 1)
+        self.assertNotIn("disclosure", observed[0].command_text)
         self.assertNotIn(("browser.close", True), calls)
 
 

@@ -175,7 +175,7 @@ Pass criteria for Stage F: every expected state/decision appears exactly, no dup
 
 1. Use the operator-launched authenticated system Chrome at `http://127.0.0.1:9222` and one dedicated conversation. Never call `launchPersistentContext`, launch/close Chrome, navigate by poll, or read cookies/storage.
 2. Keep `dry_run=true`; call probe and delivery. Confirm no send and no ACK.
-3. Empirically record exact page, conversation, latest-user-message, user-identity, content, composer, and send-control match counts.
+3. Empirically record exact page, conversation, latest-user-message, user-identity, content, composer, and send-control match counts. Confirm every durable result carries the configured logical conversation before a click is possible.
 4. With explicit approval, set `dry_run=false` and send one harmless durable result frame.
 5. Require the latest user-authored body to normalize byte-for-byte to the durable frame before `mark_sent`.
 6. Simulate a crash after the click/visibility confirmation but before `mark_sent`, then retry the same durable message ID. Require zero second clicks.
@@ -185,7 +185,7 @@ Pass criteria: one user-authored send click, exact visible body, restart/reload 
 
 ## 10. Stage H — Assistant supervisor control canary
 
-The browser transport performs explicit pull operations against one exact existing conversation page. It must resolve exactly one conversation container, at most one newest assistant-authored turn, one assistant identity node, and one assistant content node. Long-message disclosure controls must be excluded from frame text. It must not install a MutationObserver, scrape generic page content, navigate by poll, or treat the browser as durable truth.
+The browser transport performs explicit pull operations against one exact existing conversation page. It must resolve exactly one conversation container, at most one newest assistant-authored turn, one assistant identity node, and one assistant content node. If the target DOM collapses long assistant messages, configure one exact `inbound_disclosure_selector`; zero matches means no expansion, one is clicked before extraction, and multiple matches fail closed. Only the separately selected content node supplies frame text, so disclosure UI labels are excluded. It must not install a MutationObserver, scrape generic page content, navigate by poll, or treat the browser as durable truth.
 
 Only this exact strict frame has supervisor authority:
 

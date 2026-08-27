@@ -9,6 +9,7 @@ This directory is a self-contained, dependency-free factory implementation of th
 - A unique semantic/effect identity is committed before a local effect can launch.
 - Launch is transactionally claimed. A missing start receipt waits only through a bounded persistent grace, then becomes `AMBIGUOUS`; it is never automatically replayed.
 - Terminal result and durable Web outbox insertion are one transaction. `SENT` is not `ACKED`.
+- Complete V3.1.1 in-flight receipts remain recoverable; verified full artifacts are retained while V3.1.2 backfills bounded Web-visible output.
 - Logical conversations survive page/session rotation.
 - Generic execution is argv-only, shell-free, command-allowlisted, cwd-contained, and credential-scrubbed.
 - Mutations require the configured checkpoint branch; `main` and `master` are blocked.
@@ -71,4 +72,4 @@ For Playwright operation, the complete frame must be the exact body of one uniqu
 
 `doctor` is a local diagnostic, and its statuses are scoped. A GREEN `agent:<name>` or Playwright `web` check has `scope: EXECUTABLE_PROBE`: the executable or module answered, nothing more. Each such check also carries `adapter_compatibility: YELLOW`, and the report's `real_adapter_compatibility` block is always YELLOW — Doctor cannot certify live authenticated execution, output semantics, containment, timeout behavior, or session continuity. Only the recorded canaries in `docs/COMPATIBILITY_AUTHORITY.md` promote a seam.
 
-The factory verifier can pass without pretending that a target Ubuntu browser profile, ChatGPT DOM, Codex CLI, or AGY wrapper has been empirically observed. Those seams remain YELLOW until the local owner records the exact probe outputs and canary evidence prescribed in the runbook. Factory PASS means the architecture, implementation, deterministic tests, red-team checks, and handoff are complete and remotely durable—not that an unobserved provider UI has been certified.
+The factory verifier can pass without pretending that target-host Chrome CDP attachment, ChatGPT DOM, Codex CLI, or AGY behavior has been empirically observed. Those seams remain YELLOW until the local owner records the exact probe outputs and canary evidence prescribed in the runbook. Factory PASS means the architecture, implementation, deterministic tests, red-team checks, and handoff are complete and remotely durable—not that an unobserved provider UI has been certified.

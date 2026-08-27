@@ -39,6 +39,10 @@ dry_run = true
 # inbound_message_selector = "xpath=(.//section[starts-with(@data-testid, 'conversation-turn-')][.//*[@data-message-author-role='assistant']])[last()]"
 # inbound_identity_selector = "[data-message-author-role='assistant']"
 # inbound_content_selector = "[data-message-author-role='assistant'] [data-message-content-root='true']"
+# Optional exact disclosure control inside that assistant turn. If one is
+# present, it is clicked before the content node is read; the UI label is never
+# included in the supervisor control text.
+# inbound_disclosure_selector = "button[data-testid='assistant-message-disclosure']"
 # outbound_message_selector = "xpath=(.//section[starts-with(@data-testid, 'conversation-turn-')][.//*[@data-message-author-role='user']])[last()]"
 # outbound_identity_selector = "[data-message-author-role='user']"
 # outbound_content_selector = "[data-message-author-role='user'] [data-testid='collapsible-user-message-content'], [data-message-author-role='user']:not(:has([data-testid='collapsible-user-message-content']))"

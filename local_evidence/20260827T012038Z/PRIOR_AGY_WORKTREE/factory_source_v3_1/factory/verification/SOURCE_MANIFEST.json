@@ -1,0 +1,126 @@
+{
+  "files": [
+    {
+      "path": "README.md",
+      "sha256": "4b69037400629ebc0bb4e0be6b624cb76e4d92102c4ff73c3786fb88d7807564",
+      "size": 3655
+    },
+    {
+      "path": "config.example.toml",
+      "sha256": "1cc6bb180cf71302f6c2070959d702a8a7b21dd4a77c2af026b18616cdf3f5c3",
+      "size": 1042
+    },
+    {
+      "path": "docs/COMPATIBILITY_AUTHORITY.md",
+      "sha256": "364599f770f9f6435d8417261e76e78d6e2221fbbfbf1c9283bd3c41df137cd1",
+      "size": 8984
+    },
+    {
+      "path": "docs/FAILURE_RECOVERY_MATRIX.md",
+      "sha256": "73b8417489ce189f8312212d0d2b0f285066d4bc68cf3a0dfd15b994e9fa5c22",
+      "size": 10861
+    },
+    {
+      "path": "docs/FLASH_LOCAL_OWNER_PROMPT.md",
+      "sha256": "2f198f8e0bd72c7f87766707c7a4b247e7501ef732c9b97f3596720b5f67ed95",
+      "size": 11542
+    },
+    {
+      "path": "docs/LIVE_CANARY_RUNBOOK.md",
+      "sha256": "25591992c03f71be9e1b76fcd0f61f47a1e08fe8c7378624fb710e5cb41dc2d9",
+      "size": 10760
+    },
+    {
+      "path": "factory/ACCEPTANCE_MATRIX.md",
+      "sha256": "952a3bbad7b229519ba174a986a472a3fce6d5e1e8b035d585582716a46ed1d6",
+      "size": 5336
+    },
+    {
+      "path": "factory/RELEASE_DURABLE_HANDOFF.md",
+      "sha256": "eab852a0cf61ef7900030c90b38688361baefa2b68f467ca42c36c7186df1512",
+      "size": 620
+    },
+    {
+      "path": "factory/checkpoints/03_PHASE_C_GREEN_IMPLEMENTATION.md",
+      "sha256": "c44edbee9df6fb7777bd553c8888ad179d341df7bf4c7295a3b8350240636cc3",
+      "size": 565
+    },
+    {
+      "path": "factory/checkpoints/04_PHASE_D_RED_TEAM_REMEDIATION.md",
+      "sha256": "1dc0914ba47a88b7652a7152ab1b06c58e7f19232982896ad6653c9a9a9f1158",
+      "size": 1483
+    },
+    {
+      "path": "factory/checkpoints/05_PHASE_E_FLASH_HANDOFF.md",
+      "sha256": "8a12df7a5018fc6f710a35d4f7b073df423a2e7dfefcd8bf7383395838a28a65",
+      "size": 680
+    },
+    {
+      "path": "materialize.py",
+      "sha256": "c97977efd8f69eafdcee616f36b9c82f71379c98321a5eddd3c35a061114682c",
+      "size": 1469
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "a0e0a01f3656f2d29d049d9cba4b6b04e58f9e9946a5158b6ba3943127409c96",
+      "size": 415
+    },
+    {
+      "path": "run_red_team.py",
+      "sha256": "6e92b9c693add1f69a0214ca248680e028b49f2b3bfd672885537dc853f3b051",
+      "size": 14673
+    },
+    {
+      "path": "schemas/command-envelope-v1.json",
+      "sha256": "78404db1602a3fc3ac66d88ef39c2a162871fe3c428b6cc87dcae7f4f85bda88",
+      "size": 1605
+    },
+    {
+      "path": "schemas/effect-request-v1.json",
+      "sha256": "09893c6c65e9ff0de497cddcf90d8bbea2196664154c96ca2ab05765a940e241",
+      "size": 1068
+    },
+    {
+      "path": "schemas/effect-result-v1.json",
+      "sha256": "8b1c4c7a2e0f963492a8f0599a36f6802812629fc8b251152c40ff1267df3d52",
+      "size": 910
+    },
+    {
+      "path": "schemas/prebuilt-package-v1.json",
+      "sha256": "a4840178bddb66489f7903b20a54708c2450b436ac4c375502b0f7543a8813b7",
+      "size": 687
+    },
+    {
+      "path": "schemas/state-package-v1.json",
+      "sha256": "2d35d2142d9e59360709aeb1c6bc8987c4fd99c89faab7c802e988f58f1399f9",
+      "size": 470
+    },
+    {
+      "path": "source_parts/00_contracts_state.py.inc",
+      "sha256": "a395300e4fcc88181d56a2825bced5e0cf4c4d61e64e7822f863a3d0487e69be",
+      "size": 41919
+    },
+    {
+      "path": "source_parts/01_effects_packages_recovery.py.inc",
+      "sha256": "1926aac1ceb687236bdb87785d15da737dad0ecec6b15c0ca1362f4ea6dfc4e9",
+      "size": 25641
+    },
+    {
+      "path": "source_parts/02_transports_coordinator_cli.py.inc",
+      "sha256": "d0eaf5eaf6a5dfc4eaa9ab6b92bc0ed0b87144b85038c1d00f267645566d9c34",
+      "size": 26101
+    },
+    {
+      "path": "tests/test_web_bridge.py",
+      "sha256": "28b6f22ed139555926ec36b8711956d8373129dfead2319c229b295396ad6e97",
+      "size": 28246
+    },
+    {
+      "path": "verify_factory.py",
+      "sha256": "a3dad86090af66175d36fc5e51d169e23256f2e38c158a5f38fad8066b5495af",
+      "size": 10817
+    }
+  ],
+  "manifest_sha256": "e12bcb1614ced233d4b19b3ad71bedbb7b78dd494afba3a6f6583c844d81f774",
+  "schema": "web-bridge-factory-source-manifest/v1"
+}

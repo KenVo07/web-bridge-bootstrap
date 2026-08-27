@@ -1,0 +1,58 @@
+{
+  "schema": "web-bridge-evidence-manifest/v1",
+  "evidence_directory": "/home/khoa/Projects/web-bridge-bootstrap/local_evidence/20260827T012038Z",
+  "bundle_sha256": "f3b60cc8d2a061d569d4c88cc0590dca6470d4b1dd84d8f2351d368637887d96",
+  "file_count": 10,
+  "files": [
+    {
+      "file": "AGY_PROBE.json",
+      "size": 606,
+      "sha256": "2f223bf157cb1b307192751a13ced6a863bb29406ace633d367c618109d32dea"
+    },
+    {
+      "file": "CANARY_RESULTS.json",
+      "size": 2655,
+      "sha256": "3527dc0115b829a5c68325d2044567641f7b1f55149e0e46ae38da83e348e0df"
+    },
+    {
+      "file": "CODEX_PROBE.json",
+      "size": 729,
+      "sha256": "f7b6dc45db39785a52345bbd2a5a8df4d795862f4e9d930311e86b3b341c7acd"
+    },
+    {
+      "file": "COMPATIBILITY_DECISIONS.md",
+      "size": 3723,
+      "sha256": "321f16d6efa13c89438bd0a874cd8c27098a831d7148d8a854a1eb49f125e6e9"
+    },
+    {
+      "file": "DOCTOR.json",
+      "size": 1060,
+      "sha256": "4c3d098836e68b89d8c8c4e0c1525db6060cc7a575edda7cdfc79f45ced882b9"
+    },
+    {
+      "file": "ENVIRONMENT.md",
+      "size": 887,
+      "sha256": "660b3f84d567e09a1a7b2040ee2692a204f7c1bf151c898dc96ac504e81f3643"
+    },
+    {
+      "file": "FACTORY_VERIFICATION.json",
+      "size": 13441,
+      "sha256": "e2e6afe1a1f10843ce9de3800bc51940332dec40c116b884ad22555b34f1bb83"
+    },
+    {
+      "file": "PLAYWRIGHT_PROBE.json",
+      "size": 498,
+      "sha256": "e0ef38de55a53d50442c10d4a2e1044010c339b0711d6966da7711ca773aeb4e"
+    },
+    {
+      "file": "RED_TEAM_RESULTS.json",
+      "size": 3725,
+      "sha256": "5a39674b3104fffd1835ec5b2abb0073f7c76cd0a7be267f640eddaf823850e5"
+    },
+    {
+      "file": "SOURCE_IDENTITY.json",
+      "size": 1303,
+      "sha256": "5a9b08f1c2882d9bb4a449bb20f0ff492c066e709f72fe93a5526933190feee0"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "parts": [
+    {
+      "path": "source_parts/00_contracts_state.py.inc",
+      "sha256": "a395300e4fcc88181d56a2825bced5e0cf4c4d61e64e7822f863a3d0487e69be",
+      "size": 41919
+    },
+    {
+      "path": "source_parts/01_effects_packages_recovery.py.inc",
+      "sha256": "1926aac1ceb687236bdb87785d15da737dad0ecec6b15c0ca1362f4ea6dfc4e9",
+      "size": 25641
+    },
+    {
+      "path": "source_parts/02_transports_coordinator_cli.py.inc",
+      "sha256": "d0eaf5eaf6a5dfc4eaa9ab6b92bc0ed0b87144b85038c1d00f267645566d9c34",
+      "size": 26101
+    }
+  ],
+  "schema": "web-bridge-materialization/v1",
+  "sha256": "6ff28fca79984ae071096e4b89a8dfcf580e51c1dcf64b64dda47d61c7847a93",
+  "target": "web_bridge.py"
+}

@@ -1,0 +1,12 @@
+{
+  "schema": "web-bridge-source-identity/v1",
+  "recorded_at": "2026-08-27T01:23:42.338952Z",
+  "repository": "KenVo07/web-bridge-bootstrap",
+  "branch": "implementation/flash-v3-1-20260827",
+  "head": "676f1a6347152140df59b742662f42e040e06f12",
+  "tree": "d82c5757e86e48aa3c2ab13503a46a69e12e13da",
+  "origin_factory_head": "676f1a6347152140df59b742662f42e040e06f12",
+  "origin_factory_tree": "d82c5757e86e48aa3c2ab13503a46a69e12e13da",
+  "clean_worktree": false,
+  "status_output": "M factory_source_v3_1/source_parts/00_contracts_state.py.inc\n?? factory_source_v3_1/__pycache__/materialize.cpython-312.pyc\n?? factory_source_v3_1/__pycache__/run_red_team.cpython-312.pyc\n?? factory_source_v3_1/__pycache__/verify_factory.cpython-312.pyc\n?? factory_source_v3_1/__pycache__/web_bridge.cpython-312.pyc\n?? factory_source_v3_1/factory/ACCEPTANCE_MATRIX.md\n?? factory_source_v3_1/factory/RELEASE_DURABLE_HANDOFF.md\n?? factory_source_v3_1/factory/verification/FACTORY_VERIFICATION.json\n?? factory_source_v3_1/factory/verification/MATERIALIZATION.json\n?? factory_source_v3_1/factory/verification/RED_TEAM_RESULTS.json\n?? factory_source_v3_1/factory/verification/SOURCE_MANIFEST.json\n?? factory_source_v3_1/tests/__pycache__/test_web_bridge.cpython-312.pyc\n?? factory_source_v3_1/web_bridge.py"
+}

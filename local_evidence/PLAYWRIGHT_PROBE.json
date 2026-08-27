@@ -1,0 +1,9 @@
+{
+  "schema": "web-bridge-playwright-probe/v1",
+  "probed_at": "2026-08-27T01:25:06.407074Z",
+  "playwright_installed": false,
+  "browser_path": "/usr/bin/google-chrome",
+  "browser_version": "Google Chrome 146.0.7680.80",
+  "status": "YELLOW",
+  "notes": "Host Google Chrome 146.0.7680.80 present. Python playwright module not installed on host. Spool transport remains primary deterministic GREEN transport. Playwright outbound/inbound remain NOT_TESTED/YELLOW per COMPATIBILITY_AUTHORITY.md."
+}

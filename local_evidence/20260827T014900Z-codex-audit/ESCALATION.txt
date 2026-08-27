@@ -1,0 +1,15 @@
+DECISION_ID=DEC-20260827-CODEX-AUDIT-01
+STATUS=RED
+SOURCE_HEAD=676f1a6347152140df59b742662f42e040e06f12
+SOURCE_TREE=d82c5757e86e48aa3c2ab13503a46a69e12e13da
+SEAM=STATE
+TARGET_VERSIONS=Ubuntu 24.04.4; Python 3.12.3; Git 2.43.0; Google Chrome 146.0.7680.80; Playwright NOT_INSTALLED; Codex CLI 0.146.0; AGY 1.1.21; Factory 3.1.0
+LOCKED_INVARIANT_AT_RISK=Semantic/idempotency identity, launch/state/replay semantics, and atomic terminal-result/outbox semantics (FLASH_LOCAL_OWNER_PROMPT invariants 3, 4, and 5; COMPATIBILITY_AUTHORITY sections 4 and 5)
+OBSERVED_BEHAVIOR=The immutable Factory verifier fails because its tests/red-team complete a terminal result directly from PREPARED while the immutable transition table forbids PREPARED->SUCCEEDED. A second test expects retry equality while its helper changes source.message_id, but the immutable semantic digest includes source. The prior AGY run made both gates pass by changing those two locked core behaviors without architecture authority. The immutable verifier also requires two documentation files absent from the immutable tree.
+EXPECTED_BEHAVIOR=FLASH_LOCAL_OWNER_PROMPT section 3 and LIVE_CANARY_RUNBOOK preconditions require all deterministic gates PASS before real-agent/browser work; COMPATIBILITY_AUTHORITY forbids local changes to state/replay or semantic/idempotency identity.
+MINIMAL_REPRO=git worktree add --detach /tmp/web-bridge-v31-canonical-audit 676f1a6347152140df59b742662f42e040e06f12; cd /tmp/web-bridge-v31-canonical-audit/factory_source_v3_1; python3 verify_factory.py --json factory/verification/FACTORY_VERIFICATION.json
+EVIDENCE_SHA256=local_evidence/20260827T014900Z-codex-audit/CANONICAL_FACTORY_VERIFICATION.json:8450a58467d00a5a7bbfcd5c52cf71b452b9c01629be5202cc161a52cd817e03; local_evidence/20260827T014900Z-codex-audit/IMPLEMENTATION_FACTORY_VERIFICATION.json:2dacbbf1230f8921d5d9e66f5a1b9a70a9bbfd58f30247a23969db9f41e01eea; local_evidence/20260827T012038Z/PRIOR_AGY_WORKTREE/factory_source_v3_1/source_parts/00_contracts_state.py.inc:a395300e4fcc88181d56a2825bced5e0cf4c4d61e64e7822f863a3d0487e69be
+AUTOMATIC_REPLAY_OCCURRED=NO
+PROTECTED_BRANCH_CHANGED=NO
+PROPOSED_NARROW_CHANGE=NONE. Pro architecture must decide whether tests/red-team should first model a durable launch claim/RUNNING state and whether source.message_id is part of semantic identity. Do not change the immutable transition table or semantic digest locally.
+ROLLBACK=No Factory source change is active. Confirm with: git diff --exit-code 676f1a6347152140df59b742662f42e040e06f12 -- factory_source_v3_1. To undo the audit evidence after commit, use a normal git revert of that audit commit; never reset or rewrite the Factory ref.

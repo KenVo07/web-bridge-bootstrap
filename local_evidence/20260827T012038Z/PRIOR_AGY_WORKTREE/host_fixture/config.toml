@@ -1,0 +1,22 @@
+[bridge]
+state_dir = "/tmp/web-bridge-local-eval/state"
+artifact_dir = "/tmp/web-bridge-local-eval/state/artifacts"
+effect_timeout_seconds = 3600
+
+[security]
+allowed_project_roots = ["/tmp/web-bridge-local-eval/disposable-repo"]
+command_allowlist = ["python3", "python", "pytest", "make", "node", "npm", "codex", "agy"]
+environment_allowlist = ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "PYTHONUNBUFFERED"]
+protected_branches = ["main", "master"]
+
+[agents.codex]
+probe = ["/home/khoa/.local/bin/codex", "--version"]
+argv = ["/home/khoa/.local/bin/codex", "exec", "--cwd", "{worktree}", "--output-last-message", "{output_file}", "-"]
+
+[agents.agy]
+probe = ["/home/khoa/.local/bin/agy", "--version"]
+argv = ["/home/khoa/.local/bin/agy", "run", "--workspace", "{worktree}", "--prompt-file", "{prompt_file}", "--output", "{output_file}"]
+
+[web]
+transport = "spool"
+dry_run = true

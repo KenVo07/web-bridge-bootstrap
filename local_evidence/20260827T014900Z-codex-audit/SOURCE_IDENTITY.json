@@ -1,0 +1,15 @@
+{
+  "schema": "web-bridge-source-identity/v1",
+  "recorded_at": "2026-08-27T01:49:00Z",
+  "repository": "KenVo07/web-bridge-bootstrap",
+  "qualification_branch": "implementation/codex-v3-1-20260827",
+  "canonical_factory_ref": "origin/factory/pro-v3-1-20260827",
+  "canonical_factory_head": "676f1a6347152140df59b742662f42e040e06f12",
+  "canonical_factory_tree": "d82c5757e86e48aa3c2ab13503a46a69e12e13da",
+  "canonical_runtime_sha256": "3268ba3f28c49f835b70ff3fae86af002626fcc7dd7486ee10253211d8448b21",
+  "prior_agy_source_modified": true,
+  "prior_agy_clean_worktree_claim": false,
+  "protected_main_ref": "128b89514f088abbf9029b1d7cfc66b99fb084d5",
+  "protected_origin_main_ref": "128b89514f088abbf9029b1d7cfc66b99fb084d5",
+  "protected_master_ref": null
+}

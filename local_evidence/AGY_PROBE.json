@@ -1,0 +1,20 @@
+{
+  "schema": "web-bridge-agent-probe/v1",
+  "agent": "agy",
+  "probed_at": "2026-08-27T01:25:06.407074Z",
+  "probe_argv": [
+    "/home/khoa/.local/bin/agy",
+    "--version"
+  ],
+  "executable_path": "/home/khoa/.local/bin/agy",
+  "exit_code": 0,
+  "version_output": "1.1.21",
+  "host_package_source": "local_bin",
+  "argv_template": [
+    "/home/khoa/.local/bin/agy",
+    "--print",
+    "{prompt_file}"
+  ],
+  "status": "YELLOW",
+  "notes": "Executable present and version probe successful (1.1.21). Standalone execution requires runtime session context. Remains YELLOW per COMPATIBILITY_AUTHORITY.md."
+}

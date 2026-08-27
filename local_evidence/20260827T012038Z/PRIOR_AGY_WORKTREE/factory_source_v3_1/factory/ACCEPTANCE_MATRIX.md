@@ -1,0 +1,26 @@
+# Factory Acceptance Matrix — Web Bridge Bootstrap V3.1
+
+This matrix maps every locked product invariant and subsystem requirement to executable tests, red-team checks, and verification gates.
+
+| Invariant / Requirement | Description | Deterministic Test | Red-Team Case | Clean Gate |
+|---|---|---|---|---|
+| 1. Arbitrary prose inertness | Only a single strict JSON frame is parsed | `ContractTests.test_arbitrary_prose_is_inert`, `test_multiple_or_nested_frames_are_rejected` | `prose_and_frame_injection` | `static_contract_source_fidelity` |
+| 2. Strict JSON parsing | Duplicate keys, non-finite floats, unknown fields rejected | `ContractTests.test_duplicate_json_keys_are_rejected`, `test_non_finite_numbers_and_unknown_fields_are_rejected` | `json_parser_attacks` | `adversarial_red_team` |
+| 3. Temporal deadlines | Issued-at before deadline; expired deadlines rejected | `ContractTests.test_deadline_must_be_future_and_after_issue` | `deadline_replay` | `unit_integration_failure_replay` |
+| 4. Durable SQLite state ownership | SQLite WAL state owns tasks, effects, conversations, and outbox | `StoreAndRecoveryTests.test_migration_is_idempotent_and_wal_enabled`, `test_durable_idempotency_and_semantic_deduplication` | `idempotency_and_active_capacity` | `unit_integration_failure_replay` |
+| 5. One active task capacity | Only one non-terminal task allowed per project | `StoreAndRecoveryTests.test_one_active_task_capacity_is_enforced` | `idempotency_and_active_capacity` | `unit_integration_failure_replay` |
+| 6. Pre-Popen launch claim | Launch claimed transactionally before process creation; gap reconciles to AMBIGUOUS | `CoordinatorTests.test_spawn_claim_prevents_duplicate_launch`, `StoreAndRecoveryTests.test_launch_gap_is_ambiguous_and_never_replayed` | `launch_authorization_crash_window` | `unit_integration_failure_replay` |
+| 7. Synchronous spawn failure recovery | `Popen` failure returns task/effect to PREPARED | `CoordinatorTests.test_synchronous_spawn_failure_returns_to_prepared` | `launch_authorization_crash_window` | `unit_integration_failure_replay` |
+| 8. Dead worker detection | Worker dead without terminal result reconciles to AMBIGUOUS | `StoreAndRecoveryTests.test_dead_started_worker_is_ambiguous` | `dead_worker_and_late_result` | `unit_integration_failure_replay` |
+| 9. Late matching result resolution | Matching result resolves AMBIGUOUS task without replay | `StoreAndRecoveryTests.test_late_matching_result_resolves_ambiguous` | `dead_worker_and_late_result` | `unit_integration_failure_replay` |
+| 10. Result identity & anti-forgery | Task ID and effect key must match durable state | `StoreAndRecoveryTests.test_result_identity_mismatch_is_rejected` | `result_identity_tampering` | `adversarial_red_team` |
+| 11. Atomic terminal result & outbox | Result commit and outbox insertion are transactional | `StoreAndRecoveryTests.test_terminal_result_and_outbox_are_atomic_and_idempotent` | `outbox_false_ack` | `unit_integration_failure_replay` |
+| 12. Acknowledgement separation | SENT != ACKED; only exact durable ack token advances | `StoreAndRecoveryTests.test_sent_is_not_acked_and_ack_is_idempotent` | `outbox_false_ack` | `unit_integration_failure_replay` |
+| 13. Logical conversation continuity | Conversations survive transport session replacement | `StoreAndRecoveryTests.test_logical_conversation_survives_transport_rotation` | `prose_and_frame_injection` | `unit_integration_failure_replay` |
+| 14. Command allowlist & shell denial | `shell=False` enforced; shells/git/network binaries blocked | `SecurityTests.test_shell_git_network_and_unlisted_exec_are_denied` | `command_and_environment_escape` | `static_contract_source_fidelity` |
+| 15. Path containment & symlink check | Working directory contained; symlinks checked | `SecurityTests.test_path_escape_and_symlink_component_are_denied` | `path_traversal_and_symlink` | `static_contract_source_fidelity` |
+| 16. Environment & secret scrubbing | Only allowlisted non-secret variables inherited | `SecurityTests.test_environment_allowlist_and_secret_scrubbing` | `command_and_environment_escape` | `unit_integration_failure_replay` |
+| 17. Git branch & cleanliness preconditions | Mutations require checkpoint branch; main/master blocked | `SecurityTests.test_protected_and_wrong_git_branch_are_denied`, `CoordinatorTests.test_mutation_requires_checkpoint_branch` | `protected_branch_and_browser_false_success` | `unit_integration_failure_replay` |
+| 18. Artifact verification & packages | Content-addressed artifacts; zip-slip & symlink rejected | `ArtifactPackageTransportTests.test_artifact_corruption_is_detected`, `test_zip_slip_and_zip_symlink_are_rejected`, `test_deterministic_zip_and_manifest_verification` | `artifact_and_package_tampering` | `unit_integration_failure_replay` |
+| 19. Transport spool & Playwright dry-run | Spool is durable; Playwright defaults dry-run | `ArtifactPackageTransportTests.test_spool_transport_is_durable_and_delivery_idempotent`, `test_playwright_seam_defaults_to_dry_run_and_never_false_acks` | `protected_branch_and_browser_false_success` | `unit_integration_failure_replay` |
+| 20. Doctor & schema exports | Machine-readable diagnostics and schema export | `EffectAdapterDoctorTests.test_doctor_and_schema_export_are_machine_readable` | N/A | `static_contract_source_fidelity` |

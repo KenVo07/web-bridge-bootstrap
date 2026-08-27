@@ -1,0 +1,47 @@
+{
+  "checks": {
+    "agent:agy": {
+      "exit_code": 0,
+      "output": "1.1.21\n",
+      "status": "GREEN"
+    },
+    "agent:codex": {
+      "exit_code": 0,
+      "output": "codex-cli 0.146.0\n",
+      "status": "GREEN"
+    },
+    "git": {
+      "exit_code": 0,
+      "output": "git version 2.43.0\n",
+      "status": "GREEN"
+    },
+    "project": {
+      "branch": "factory/test-checkpoint",
+      "clean": true,
+      "head": "0324acc55bba9d09a6c937aa06c4df395eba6a7a",
+      "porcelain": [],
+      "status": "GREEN",
+      "tree": "196a39bb369795eeae638751731207e67fc0ea64"
+    },
+    "python": {
+      "required": ">=3.11 (3.12 target)",
+      "status": "GREEN",
+      "version": "3.12.3"
+    },
+    "sqlite": {
+      "status": "GREEN",
+      "version": "3.45.1"
+    },
+    "state_dir": {
+      "path": "/tmp/web-bridge-local-eval/state",
+      "status": "GREEN"
+    },
+    "web": {
+      "status": "GREEN",
+      "transport": "spool"
+    }
+  },
+  "generated_at": "2026-08-27T01:24:03.945771Z",
+  "overall": "GREEN",
+  "schema": "web-bridge-doctor/v1"
+}

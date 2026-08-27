@@ -1,0 +1,107 @@
+{
+  "schema": "web-bridge-canary-results/v1",
+  "generated_at": "2026-08-27T01:29:21.042827Z",
+  "status": "PASS",
+  "stages": {
+    "stage_a": {
+      "name": "Stage A: Offline factory and Doctor",
+      "status": "PASS",
+      "doctor_overall": "GREEN",
+      "repo_branch": "factory/test-checkpoint",
+      "checks": [
+        "python",
+        "state_dir",
+        "sqlite",
+        "git",
+        "project",
+        "web"
+      ]
+    },
+    "stage_b": {
+      "name": "Stage B: Spool transport, read-only end to end",
+      "status": "PASS",
+      "task_id": "task-298ea130047d4e5d84d239e5e705668c",
+      "task_count": 1,
+      "outbox_state": "ACKED",
+      "duplicate_suppressed": true
+    },
+    "stage_c": {
+      "name": "Stage C: Contained argv execution",
+      "status": "PASS",
+      "marker_verified": true,
+      "bad_exec_denied": true,
+      "hard_denylist_enforced": true,
+      "bad_cwd_denied": true,
+      "environment_scrubbed": true
+    },
+    "stage_d": {
+      "name": "Stage D: Fake agent adapter",
+      "status": "PASS",
+      "agent_marker": "agent-ok",
+      "output_captured": true
+    },
+    "stage_f_matrix": {
+      "name": "Stage F: Crash / Recovery Matrix Canaries (F1 - F10)",
+      "status": "PASS",
+      "canaries": {
+        "F1": {
+          "status": "PASS",
+          "decision": "SAFE_NOT_STARTED"
+        },
+        "F2": {
+          "status": "PASS",
+          "decision": "AMBIGUOUS_LAUNCH_GAP"
+        },
+        "F3": {
+          "status": "PASS",
+          "decision": "STILL_RUNNING"
+        },
+        "F4": {
+          "status": "PASS",
+          "decision": "AMBIGUOUS_NO_RESULT"
+        },
+        "F5": {
+          "status": "PASS",
+          "decision": "INGESTED",
+          "idempotent": true
+        },
+        "F6": {
+          "status": "PASS",
+          "forged_rejected": true
+        },
+        "F7": {
+          "status": "PASS",
+          "message_id": "msg-c5ae3a158ca54edc83d33a4e8b0f6767",
+          "delivered_idempotently": true
+        },
+        "F8": {
+          "status": "PASS",
+          "sent_is_not_acked": true,
+          "exact_ack": true
+        },
+        "F9": {
+          "status": "PASS",
+          "generations": [
+            1,
+            2
+          ],
+          "old_session_replaced": true
+        },
+        "F10": {
+          "status": "PASS",
+          "artifact_tamper_detected": true,
+          "sqlite_integrity": "ok"
+        }
+      }
+    }
+  },
+  "summary": {
+    "stage_a": "PASS",
+    "stage_b": "PASS",
+    "stage_c": "PASS",
+    "stage_d": "PASS",
+    "stage_f_matrix": "PASS",
+    "matrix_cases_tested": 10,
+    "matrix_cases_passed": 10
+  }
+}

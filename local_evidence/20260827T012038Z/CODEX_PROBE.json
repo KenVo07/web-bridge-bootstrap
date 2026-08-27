@@ -1,0 +1,24 @@
+{
+  "schema": "web-bridge-agent-probe/v1",
+  "agent": "codex",
+  "probed_at": "2026-08-27T01:25:06.407074Z",
+  "probe_argv": [
+    "/home/khoa/.local/bin/codex",
+    "--version"
+  ],
+  "executable_path": "/home/khoa/.local/bin/codex",
+  "exit_code": 0,
+  "version_output": "codex-cli 0.146.0",
+  "host_package_source": "local_bin",
+  "argv_template": [
+    "/home/khoa/.local/bin/codex",
+    "exec",
+    "--cd",
+    "{worktree}",
+    "-o",
+    "{output_file}",
+    "-"
+  ],
+  "status": "YELLOW",
+  "notes": "Executable present and version probe successful (0.146.0). Interactive/network execution requires live authenticated credentials not present in hermetic test environment. Remains YELLOW per COMPATIBILITY_AUTHORITY.md."
+}

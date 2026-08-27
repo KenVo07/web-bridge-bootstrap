@@ -20,9 +20,11 @@ class SpoolTransport:
 
     Producers atomically place one UTF-8 command frame per file in ``inbox``.
     Results are atomically written to ``outbox/<message_id>.txt``. Acknowledgers
-    place the exact ack token as a filename in ``acks``. Consumed command and
-    ack files are renamed into durable processed directories, so a daemon crash
-    cannot silently lose an input.
+    place the exact ack token as a filename in ``acks`` and should put the logical
+    conversation ID in the file body. Empty V3.1.1 ACK files remain compatible
+    and are rebound to the unique durable outbox conversation before transition.
+    Consumed command and ack files are renamed into durable processed directories,
+    so a daemon crash cannot silently lose an input.
     """
 
     def __init__(self, root: Path):
@@ -51,9 +53,7 @@ class SpoolTransport:
         return commands
 
     def poll_controls(self, limit: int = 100) -> list[TransportControl]:
-        controls = [
-            TransportControl(None, token, None) for token in self.poll_ack_tokens()
-        ]
+        controls = self._poll_ack_controls(limit)
         remaining = max(0, limit - len(controls))
         controls.extend(
             TransportControl(None, None, raw) for raw in self.poll_commands(remaining)
@@ -70,25 +70,36 @@ class SpoolTransport:
             return
         atomic_write(target, data)
 
-    def poll_ack_tokens(self) -> list[str]:
-        tokens: list[str] = []
-        for path in sorted(self.acks.iterdir()):
+    def poll_ack_tokens(self, limit: int = 100) -> list[str]:
+        return [
+            control.ack_token for control in self._poll_ack_controls(limit)
+            if control.ack_token is not None
+        ]
+
+    def _poll_ack_controls(self, limit: int) -> list[TransportControl]:
+        controls: list[TransportControl] = []
+        for path in sorted(self.acks.iterdir())[:limit]:
             if not path.is_file() or path.is_symlink():
                 continue
             token = path.name
             require_id(token, "ack_token")
+            conversation_text = path.read_text(encoding="utf-8").strip()
+            conversation_id = (
+                require_id(conversation_text, "conversation_id")
+                if conversation_text else None
+            )
             target = self.acked / token
             try:
                 os.replace(path, target)
             except FileNotFoundError:
                 continue
-            tokens.append(token)
-        return tokens
+            controls.append(TransportControl(conversation_id, token, None))
+        return controls
 
 
 @dataclasses.dataclass(frozen=True)
-class InboundBrowserSnapshot:
-    """One explicitly selected browser observation supplied to the pure inbound seam."""
+class BrowserMessageSnapshot:
+    """One explicitly selected role-scoped browser message observation."""
 
     page_match_count: int
     conversation_match_count: int
@@ -98,6 +109,10 @@ class InboundBrowserSnapshot:
     text: str
     provider_message_id: str | None
     author_role: str | None = None
+
+
+# Historical import compatibility for the V3.1.1 pure browser seam.
+InboundBrowserSnapshot = BrowserMessageSnapshot
 
 
 def _normalized_browser_text(text: str) -> str:
@@ -121,8 +136,41 @@ def _chatgpt_message_identity(
     return f"chatgpt-content:{digest}"
 
 
+def _validate_browser_snapshot(
+    snapshot: BrowserMessageSnapshot,
+    *,
+    role_label: str,
+    required_role: str | None = None,
+) -> bool:
+    if snapshot.page_match_count != 1:
+        raise StateError(f"expected exactly one configured browser page; got {snapshot.page_match_count}")
+    if snapshot.conversation_match_count != 1:
+        raise StateError(
+            f"expected exactly one configured conversation container; got {snapshot.conversation_match_count}"
+        )
+    if snapshot.message_match_count == 0:
+        return False
+    if snapshot.message_match_count != 1:
+        raise StateError(
+            f"expected at most one {role_label} message match; got {snapshot.message_match_count}"
+        )
+    if snapshot.identity_match_count != 1:
+        raise StateError(
+            f"expected exactly one {role_label} identity match; got {snapshot.identity_match_count}"
+        )
+    if snapshot.content_match_count != 1:
+        raise StateError(
+            f"expected exactly one {role_label} content match; got {snapshot.content_match_count}"
+        )
+    if required_role is not None and snapshot.author_role != required_role:
+        raise SecurityError(
+            f"{role_label} must be {required_role}-authored; got {snapshot.author_role!r}"
+        )
+    return True
+
+
 def bounded_inbound_commands(
-    snapshot: InboundBrowserSnapshot, logical_conversation_id: str
+    snapshot: BrowserMessageSnapshot, logical_conversation_id: str
 ) -> list[str]:
     """Convert one tightly scoped ChatGPT message observation into at most one frame.
 
@@ -132,20 +180,8 @@ def bounded_inbound_commands(
     """
 
     require_id(logical_conversation_id, "logical_conversation_id")
-    if snapshot.page_match_count != 1:
-        raise StateError(f"expected exactly one configured browser page; got {snapshot.page_match_count}")
-    if snapshot.conversation_match_count != 1:
-        raise StateError(
-            f"expected exactly one configured conversation container; got {snapshot.conversation_match_count}"
-        )
-    if snapshot.message_match_count == 0:
+    if not _validate_browser_snapshot(snapshot, role_label="inbound"):
         return []
-    if snapshot.message_match_count != 1:
-        raise StateError(f"expected at most one inbound message match; got {snapshot.message_match_count}")
-    if snapshot.identity_match_count != 1:
-        raise StateError(f"expected exactly one inbound identity match; got {snapshot.identity_match_count}")
-    if snapshot.content_match_count != 1:
-        raise StateError(f"expected exactly one inbound content match; got {snapshot.content_match_count}")
 
     text = _normalized_browser_text(snapshot.text)
     if COMMAND_BEGIN not in text and COMMAND_END not in text:
@@ -169,27 +205,15 @@ def bounded_inbound_commands(
 
 
 def bounded_inbound_controls(
-    snapshot: InboundBrowserSnapshot, logical_conversation_id: str
+    snapshot: BrowserMessageSnapshot, logical_conversation_id: str
 ) -> list[TransportControl]:
     """Convert one exact assistant-authored DOM turn into one causal control."""
 
     require_id(logical_conversation_id, "logical_conversation_id")
-    if snapshot.page_match_count != 1:
-        raise StateError(f"expected exactly one configured browser page; got {snapshot.page_match_count}")
-    if snapshot.conversation_match_count != 1:
-        raise StateError(
-            f"expected exactly one configured conversation container; got {snapshot.conversation_match_count}"
-        )
-    if snapshot.message_match_count == 0:
+    if not _validate_browser_snapshot(
+        snapshot, role_label="supervisor inbound", required_role="assistant"
+    ):
         return []
-    if snapshot.message_match_count != 1:
-        raise StateError(f"expected at most one inbound assistant message match; got {snapshot.message_match_count}")
-    if snapshot.identity_match_count != 1:
-        raise StateError(f"expected exactly one inbound assistant identity match; got {snapshot.identity_match_count}")
-    if snapshot.content_match_count != 1:
-        raise StateError(f"expected exactly one inbound assistant content match; got {snapshot.content_match_count}")
-    if snapshot.author_role != "assistant":
-        raise SecurityError(f"supervisor inbound must be assistant-authored; got {snapshot.author_role!r}")
 
     text = _normalized_browser_text(snapshot.text)
     if CONTROL_BEGIN not in text and CONTROL_END not in text:
@@ -254,24 +278,35 @@ class PlaywrightChatGPTTransport:
         message_selector: str,
         identity_selector: str,
         content_selector: str,
-    ) -> InboundBrowserSnapshot:
+        disclosure_selector: str | None = None,
+    ) -> BrowserMessageSnapshot:
         conversation = page.locator(str(self.profile["conversation_selector"]))
         conversation_count = conversation.count()
         if conversation_count != 1:
-            return InboundBrowserSnapshot(1, conversation_count, 0, 0, 0, "", None, None)
+            return BrowserMessageSnapshot(1, conversation_count, 0, 0, 0, "", None, None)
         message = conversation.locator(message_selector)
         message_count = message.count()
         if message_count != 1:
-            return InboundBrowserSnapshot(1, conversation_count, message_count, 0, 0, "", None, None)
+            return BrowserMessageSnapshot(1, conversation_count, message_count, 0, 0, "", None, None)
         identity = message.locator(identity_selector)
         identity_count = identity.count()
+        if disclosure_selector:
+            disclosure = message.locator(disclosure_selector)
+            disclosure_count = disclosure.count()
+            if disclosure_count > 1:
+                raise StateError(
+                    f"expected at most one assistant disclosure control; got {disclosure_count}"
+                )
+            if disclosure_count == 1:
+                disclosure.click()
+                page.wait_for_timeout(100)
         content = message.locator(content_selector)
         content_count = content.count()
         if identity_count != 1 or content_count != 1:
-            return InboundBrowserSnapshot(
+            return BrowserMessageSnapshot(
                 1, conversation_count, message_count, identity_count, content_count, "", None, None
             )
-        return InboundBrowserSnapshot(
+        return BrowserMessageSnapshot(
             1,
             conversation_count,
             message_count,
@@ -304,6 +339,8 @@ class PlaywrightChatGPTTransport:
         body = strict_json_loads(extract_single_frame(framed_result, RESULT_BEGIN, RESULT_END))
         if not isinstance(body, dict) or body.get("message_id") != message_id:
             raise ContractError("framed result message_id does not match durable delivery identity")
+        if body.get("conversation_id") != self.profile["logical_conversation_id"]:
+            raise ContractError("framed result conversation_id does not match configured logical conversation")
 
         def operate(page: Any) -> None:
             if self._outbound_state(page, message_id, framed_result) == "EXACT":
@@ -336,20 +373,10 @@ class PlaywrightChatGPTTransport:
             str(self.profile["outbound_identity_selector"]),
             str(self.profile["outbound_content_selector"]),
         )
-        if snapshot.conversation_match_count != 1:
-            raise StateError(
-                f"expected exactly one configured conversation container; got {snapshot.conversation_match_count}"
-            )
-        if snapshot.message_match_count == 0:
+        if not _validate_browser_snapshot(
+            snapshot, role_label="outbound user", required_role="user"
+        ):
             return "ABSENT"
-        if snapshot.message_match_count != 1:
-            raise StateError(f"expected at most one outbound user message match; got {snapshot.message_match_count}")
-        if snapshot.identity_match_count != 1:
-            raise StateError(f"expected exactly one outbound user identity match; got {snapshot.identity_match_count}")
-        if snapshot.content_match_count != 1:
-            raise StateError(f"expected exactly one outbound user content match; got {snapshot.content_match_count}")
-        if snapshot.author_role != "user":
-            raise SecurityError(f"outbound result must be user-authored; got {snapshot.author_role!r}")
         visible = _normalized_browser_text(snapshot.text)
         expected = _normalized_browser_text(framed_result)
         if visible == expected:
@@ -363,6 +390,8 @@ class PlaywrightChatGPTTransport:
                 raise
             if isinstance(observed, dict) and observed.get("message_id") == message_id:
                 raise StateError(f"conflicting visible result for {message_id}")
+        if message_id in visible:
+            raise StateError(f"conflicting visible result for {message_id}")
         return "ABSENT"
 
     def poll_controls(self, limit: int = 100) -> list[TransportControl]:
@@ -372,6 +401,8 @@ class PlaywrightChatGPTTransport:
                 str(self.profile["inbound_message_selector"]),
                 str(self.profile["inbound_identity_selector"]),
                 str(self.profile["inbound_content_selector"]),
+                str(self.profile["inbound_disclosure_selector"])
+                if self.profile.get("inbound_disclosure_selector") else None,
             )
             return bounded_inbound_controls(
                 snapshot, str(self.profile["logical_conversation_id"])
@@ -543,19 +574,32 @@ class Coordinator:
 
         if control.author_role == "user":
             raise SecurityError("user-authored content is not supervisor authority")
+        parsed_command = (
+            CommandEnvelope.parse_frame(control.command_text)
+            if control.command_text is not None else None
+        )
         acknowledged: bool | None = None
+        control_conversation = control.conversation_id
         if control.ack_token is not None:
-            acknowledged = self.store.acknowledge(control.ack_token, control.conversation_id)
+            if control_conversation is None:
+                control_conversation = self.store.acknowledgement_conversation(control.ack_token)
+            if control_conversation is None:
+                raise ContractError("invalid acknowledgement token")
+            if (
+                parsed_command is not None
+                and parsed_command.conversation_id != control_conversation
+            ):
+                raise ContractError("transport control and command conversation_id differ")
+            acknowledged = self.store.acknowledge(control.ack_token, control_conversation)
             if not acknowledged:
                 raise ContractError("invalid or cross-conversation acknowledgement token")
 
         command_result: dict[str, Any] | None = None
-        if control.command_text is not None:
-            parsed = CommandEnvelope.parse_frame(control.command_text)
-            if control.conversation_id is not None and parsed.conversation_id != control.conversation_id:
+        if parsed_command is not None:
+            if control_conversation is not None and parsed_command.conversation_id != control_conversation:
                 raise ContractError("transport control and command conversation_id differ")
-            duplicate = self.store.find_duplicate(parsed)
-            if duplicate is None and self.store.has_unacknowledged_result(parsed.conversation_id):
+            duplicate = self.store.find_duplicate(parsed_command)
+            if duplicate is None and self.store.has_unacknowledged_result(parsed_command.conversation_id):
                 raise StateError("conversation has an older unacknowledged result")
             command_result = self.dispatch_text(control.command_text)
         return {"acknowledged": acknowledged, "command": command_result}
@@ -677,6 +721,8 @@ class BridgeDaemon:
         except Exception as exc:
             controls = []
             rejected.append({"code": getattr(exc, "code", exc.__class__.__name__), "message": str(exc)})
+            tick = self.coordinator.tick(None)
+            return {"accepted": accepted, "rejected": rejected, **tick}
         for control in controls:
             try:
                 accepted.append(self.coordinator.process_control(control))
@@ -754,7 +800,8 @@ def effect_request_schema() -> dict[str, Any]:
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "https://web-bridge.local/schema/effect-request-v1.json",
-        "type": "object", "additionalProperties": False, "required": fields,
+        "type": "object", "additionalProperties": False,
+        "required": [field for field in fields if field != "web_output_max_bytes"],
         "properties": {
             "protocol_version": {"const": 1},
             "effect_key": {"type": "string", "pattern": ID_RE.pattern},
@@ -778,10 +825,15 @@ def effect_request_schema() -> dict[str, Any]:
 
 def effect_result_schema() -> dict[str, Any]:
     fields = [f.name for f in dataclasses.fields(EffectResult)]
+    optional_web_fields = {
+        "web_stdout", "web_stdout_truncated", "web_stdout_sha256",
+        "web_stderr", "web_stderr_truncated", "web_stderr_sha256",
+    }
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "https://web-bridge.local/schema/effect-result-v1.json",
-        "type": "object", "additionalProperties": False, "required": fields,
+        "type": "object", "additionalProperties": False,
+        "required": [field for field in fields if field not in optional_web_fields],
         "properties": {
             "protocol_version": {"const": 1},
             "effect_key": {"type": "string", "pattern": ID_RE.pattern},
@@ -917,7 +969,11 @@ def cli(argv: Sequence[str] | None = None) -> int:
         elif args.command == "recover":
             print(json.dumps(coordinator.reconcile(), indent=2, sort_keys=True))
         elif args.command == "ack":
-            ok = coordinator.store.acknowledge(args.ack_token)
+            conversation_id = coordinator.store.acknowledgement_conversation(args.ack_token)
+            ok = (
+                conversation_id is not None
+                and coordinator.store.acknowledge(args.ack_token, conversation_id)
+            )
             print(canonical_json({"acknowledged": ok}))
             return 0 if ok else 1
         elif args.command == "status":

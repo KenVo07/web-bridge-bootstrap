@@ -1,0 +1,141 @@
+{
+  "files": [
+    {
+      "path": "README.md",
+      "sha256": "af15ff2893451b26b7bc87bab22a8a72b21d5b7c5bbda5707964e65b351754da",
+      "size": 5135
+    },
+    {
+      "path": "config.example.toml",
+      "sha256": "e7c886ea479408a48e0d4b0153dd96a1f622b4f069a4b4946e15997f84709715",
+      "size": 2716
+    },
+    {
+      "path": "docs/COMPATIBILITY_AUTHORITY.md",
+      "sha256": "fc2994cbe7b302a7fd2a331ebece4390ebb8633674bbde14476fa6dd9febb4a8",
+      "size": 11915
+    },
+    {
+      "path": "docs/FAILURE_RECOVERY_MATRIX.md",
+      "sha256": "58e603d64e1154cbc6b09277e4089f68c6903c8b10399d29384ee14b4b52df9d",
+      "size": 13803
+    },
+    {
+      "path": "docs/FLASH_LOCAL_OWNER_PROMPT.md",
+      "sha256": "73b2d9b3fad3aa395822a1095cdc7b5d800e7c82c976b363e3f56e98c46e1265",
+      "size": 15212
+    },
+    {
+      "path": "docs/LIVE_CANARY_RUNBOOK.md",
+      "sha256": "105a8af1ea8d7a65760bdfa81a53a25122e37b9cfc112c17822056194614decc",
+      "size": 15097
+    },
+    {
+      "path": "factory/ACCEPTANCE_MATRIX.md",
+      "sha256": "d4284ed382e74616e35b70e87596646fa37fbed0c4c38899a22a2c68b27e7ab8",
+      "size": 11409
+    },
+    {
+      "path": "factory/RELEASE_DURABLE_HANDOFF.md",
+      "sha256": "2632dd5c3d21bc8febaec58832f5106bee3a5061f79a982e2b4673d14a473c8b",
+      "size": 7298
+    },
+    {
+      "path": "factory/checkpoints/03_PHASE_C_GREEN_IMPLEMENTATION.md",
+      "sha256": "c44edbee9df6fb7777bd553c8888ad179d341df7bf4c7295a3b8350240636cc3",
+      "size": 565
+    },
+    {
+      "path": "factory/checkpoints/04_PHASE_D_RED_TEAM_REMEDIATION.md",
+      "sha256": "1dc0914ba47a88b7652a7152ab1b06c58e7f19232982896ad6653c9a9a9f1158",
+      "size": 1483
+    },
+    {
+      "path": "factory/checkpoints/05_PHASE_E_FLASH_HANDOFF.md",
+      "sha256": "8a12df7a5018fc6f710a35d4f7b073df423a2e7dfefcd8bf7383395838a28a65",
+      "size": 680
+    },
+    {
+      "path": "factory/checkpoints/06_V3_1_1_SURGICAL_REMEDIATION.md",
+      "sha256": "dbdf19556b680c4860396b9401f8aee3fdaacb949af10ab0ae0e3956cfafed7d",
+      "size": 760
+    },
+    {
+      "path": "factory/checkpoints/07_V3_1_1_REVIEW_CLOSURE.md",
+      "sha256": "eb9d77147f85c9a9a9b0ba0c51fba12b8edb24f1910bb8413cac9334c4a5f160",
+      "size": 5014
+    },
+    {
+      "path": "materialize.py",
+      "sha256": "c97977efd8f69eafdcee616f36b9c82f71379c98321a5eddd3c35a061114682c",
+      "size": 1469
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "83f62104f6003e760a0b0de8b023b5f64f7f0775df6bebd849e92eaa777496e3",
+      "size": 415
+    },
+    {
+      "path": "run_red_team.py",
+      "sha256": "57fdd33e97835c61bef4f91500b163a116e8fb54de63f59fcc854d35bcdfcf81",
+      "size": 20576
+    },
+    {
+      "path": "schemas/command-envelope-v1.json",
+      "sha256": "78404db1602a3fc3ac66d88ef39c2a162871fe3c428b6cc87dcae7f4f85bda88",
+      "size": 1605
+    },
+    {
+      "path": "schemas/effect-request-v1.json",
+      "sha256": "237d35379ef38833a0692c6e515502cd8f734cdc6f77897713f42bbc59b8a1bb",
+      "size": 1844
+    },
+    {
+      "path": "schemas/effect-result-v1.json",
+      "sha256": "5f895061e5afdee800deb633a377753fc8591d775ec49d9667c1d376419a49b7",
+      "size": 1878
+    },
+    {
+      "path": "schemas/prebuilt-package-v1.json",
+      "sha256": "a4840178bddb66489f7903b20a54708c2450b436ac4c375502b0f7543a8813b7",
+      "size": 687
+    },
+    {
+      "path": "schemas/state-package-v1.json",
+      "sha256": "2d35d2142d9e59360709aeb1c6bc8987c4fd99c89faab7c802e988f58f1399f9",
+      "size": 470
+    },
+    {
+      "path": "schemas/supervisor-control-v1.json",
+      "sha256": "20cb9ddd4f1f73895e73cf0d3b0d23ca3f4128d7696d505b2f741eb5c997f15e",
+      "size": 3546
+    },
+    {
+      "path": "source_parts/00_contracts_state.py.inc",
+      "sha256": "c482cf2967171a53133de2a64db9cba37a4e9ef42d8584d577ef97a9ba980981",
+      "size": 50923
+    },
+    {
+      "path": "source_parts/01_effects_packages_recovery.py.inc",
+      "sha256": "a425366007e0d3588b8c1c78148bcac4a9d53b3de4c9865971f7c90193f9e96c",
+      "size": 29533
+    },
+    {
+      "path": "source_parts/02_transports_coordinator_cli.py.inc",
+      "sha256": "dd8735d8fbf02520f1bf620bd8173f84ab00065a3ef558652577ddbf327e8ff6",
+      "size": 47289
+    },
+    {
+      "path": "tests/test_web_bridge.py",
+      "sha256": "ba02762d520800aec41d3e90020bcf9b47745b09b91f79db7ed189b09f5b3ce5",
+      "size": 83378
+    },
+    {
+      "path": "verify_factory.py",
+      "sha256": "e110281ddf5eca53eec58338165fedcb8b86c208f12dc2922921e40d5f1af7b8",
+      "size": 12810
+    }
+  ],
+  "manifest_sha256": "2fbe22106a62430a2a4e660ef0d375c08015fc2fc8be00671076dc1d665fd9d2",
+  "schema": "web-bridge-factory-source-manifest/v1"
+}

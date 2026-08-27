@@ -503,12 +503,55 @@ class RecoveryManager:
         self.store = store
         self.launch_receipt_grace_seconds = float(launch_receipt_grace_seconds)
 
+    def _backfill_legacy_web_output(
+        self, effect: sqlite3.Row, result: EffectResult
+    ) -> EffectResult:
+        """Upgrade a complete V3.1.1 receipt without changing its full artifacts."""
+
+        ceiling = DEFAULT_WEB_OUTPUT_MAX_BYTES
+        artifact_root = Path(effect["result_path"]).parents[2] / "artifacts"
+        request_path = Path(effect["request_path"])
+        if request_path.exists():
+            request_obj = strict_json_loads(request_path.read_text(encoding="utf-8"))
+            request = EffectRequest.from_dict(request_obj)
+            if request.effect_key != effect["effect_key"] or request.task_id != effect["task_id"]:
+                raise StateError("effect request identity mismatch during legacy result recovery")
+            ceiling = request.web_output_max_bytes
+        artifacts = ArtifactStore(artifact_root)
+
+        def inline(digest: str | None) -> tuple[str, bool, str]:
+            if digest is None:
+                return bounded_web_text("", ceiling)
+            full_text = artifacts.get_bytes(digest).decode("utf-8", errors="replace")
+            return bounded_web_text(full_text, ceiling)
+
+        web_stdout, stdout_truncated, stdout_sha256 = inline(result.stdout_artifact)
+        web_stderr, stderr_truncated, stderr_sha256 = inline(result.stderr_artifact)
+        return dataclasses.replace(
+            result,
+            web_stdout=web_stdout,
+            web_stdout_truncated=stdout_truncated,
+            web_stdout_sha256=stdout_sha256,
+            web_stderr=web_stderr,
+            web_stderr_truncated=stderr_truncated,
+            web_stderr_sha256=stderr_sha256,
+        )
+
     def ingest_result_file(self, effect: sqlite3.Row) -> str:
         path = Path(effect["result_path"])
         obj = strict_json_loads(path.read_text(encoding="utf-8"))
+        if not isinstance(obj, dict):
+            raise ContractError("effect result must be an object")
+        web_fields = {
+            "web_stdout", "web_stdout_truncated", "web_stdout_sha256",
+            "web_stderr", "web_stderr_truncated", "web_stderr_sha256",
+        }
+        is_legacy_result = not (web_fields & set(obj))
         result = EffectResult.from_dict(obj)
         if result.effect_key != effect["effect_key"] or result.task_id != effect["task_id"]:
             raise StateError("effect result identity mismatch")
+        if is_legacy_result:
+            result = self._backfill_legacy_web_output(effect, result)
         return self.store.complete_effect(result)
 
     def reconcile(self) -> list[dict[str, Any]]:

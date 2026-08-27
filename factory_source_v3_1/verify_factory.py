@@ -254,7 +254,7 @@ def verify(root: Path) -> dict[str, Any]:
     failures = [gate for gate in gates if gate.get("status") != "PASS"]
     yellow_seams = [
         {
-            "seam": "ChatGPT Playwright selectors and authenticated browser profile",
+            "seam": "ChatGPT role-scoped selectors and operator-owned Chrome CDP attachment",
             "status": "YELLOW",
             "authority": "docs/COMPATIBILITY_AUTHORITY.md",
             "probe": "docs/LIVE_CANARY_RUNBOOK.md",
@@ -285,7 +285,7 @@ def verify(root: Path) -> dict[str, Any]:
         "yellow_empirical_seams": yellow_seams,
         "scope_statement": (
             "PASS certifies deterministic factory source, contracts, failure semantics, tests, red-team, and handoff. "
-            "It does not fabricate empirical certification of an unobserved browser profile, ChatGPT DOM, Codex CLI, or AGY wrapper."
+            "It does not fabricate empirical certification of unobserved Chrome CDP attachment, ChatGPT DOM, Codex CLI, or AGY behavior."
         ),
     }
 

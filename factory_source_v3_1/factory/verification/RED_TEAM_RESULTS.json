@@ -1,0 +1,171 @@
+{
+  "factory_version": "3.1.2",
+  "failed": 0,
+  "generated_at": "2026-08-27T11:38:04.334356Z",
+  "passed": 15,
+  "results": [
+    {
+      "detail": {
+        "arbitrary_prose_inert": true,
+        "multi_frame_rejected": true
+      },
+      "finished_at": "2026-08-27T11:38:03.435342Z",
+      "name": "prose_and_frame_injection",
+      "started_at": "2026-08-27T11:38:03.435186Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "duplicate_keys": "rejected",
+        "nan": "rejected",
+        "unknown_fields": "rejected"
+      },
+      "finished_at": "2026-08-27T11:38:03.435443Z",
+      "name": "json_parser_attacks",
+      "started_at": "2026-08-27T11:38:03.435346Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "assistant_authority": "accepted",
+        "prose": "inert",
+        "user_authority": "rejected",
+        "wrapped_and_duplicate_key_controls": "rejected"
+      },
+      "finished_at": "2026-08-27T11:38:03.435654Z",
+      "name": "supervisor_control_attacks",
+      "started_at": "2026-08-27T11:38:03.435449Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "expired_command": "rejected"
+      },
+      "finished_at": "2026-08-27T11:38:03.435700Z",
+      "name": "deadline_replay",
+      "started_at": "2026-08-27T11:38:03.435659Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "credential_forwarding": "blocked",
+        "generic_git": "blocked",
+        "shell": "blocked"
+      },
+      "finished_at": "2026-08-27T11:38:03.436046Z",
+      "name": "command_and_environment_escape",
+      "started_at": "2026-08-27T11:38:03.435703Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "symlink_checked": true,
+        "traversal": "blocked"
+      },
+      "finished_at": "2026-08-27T11:38:03.437140Z",
+      "name": "path_traversal_and_symlink",
+      "started_at": "2026-08-27T11:38:03.436053Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "duplicate_effect_prevented": true,
+        "task_count": 1
+      },
+      "finished_at": "2026-08-27T11:38:03.552206Z",
+      "name": "idempotency_and_active_capacity",
+      "started_at": "2026-08-27T11:38:03.437146Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "after_grace": "AMBIGUOUS_LAUNCH_GAP",
+        "automatic_replay": false,
+        "inside_grace": "AWAITING_START_RECEIPT"
+      },
+      "finished_at": "2026-08-27T11:38:03.684979Z",
+      "name": "launch_authorization_crash_window",
+      "started_at": "2026-08-27T11:38:03.552217Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "dead_worker": "ambiguous",
+        "late_matching_result": "accepted",
+        "message_id_prefix": "msg-"
+      },
+      "finished_at": "2026-08-27T11:38:03.827522Z",
+      "name": "dead_worker_and_late_result",
+      "started_at": "2026-08-27T11:38:03.684997Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "forged_result": "rejected",
+        "task_state": "PREPARED"
+      },
+      "finished_at": "2026-08-27T11:38:03.951307Z",
+      "name": "result_identity_tampering",
+      "started_at": "2026-08-27T11:38:03.827553Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "exact_ack": "accepted",
+        "forged_ack": "rejected",
+        "launch_path": "PREPARED->RUNNING->SUCCEEDED",
+        "provider_send_is_ack": false
+      },
+      "finished_at": "2026-08-27T11:38:04.085569Z",
+      "name": "outbox_false_ack",
+      "started_at": "2026-08-27T11:38:03.951316Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "cross_conversation_ack": "rejected",
+        "same_conversation_ack": "accepted"
+      },
+      "finished_at": "2026-08-27T11:38:04.220628Z",
+      "name": "scoped_acknowledgement",
+      "started_at": "2026-08-27T11:38:04.085580Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "digest_verified": true,
+        "inline": "ab",
+        "truncated": true,
+        "utf8_safe": true
+      },
+      "finished_at": "2026-08-27T11:38:04.220669Z",
+      "name": "bounded_web_output",
+      "started_at": "2026-08-27T11:38:04.220644Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "artifact_tamper": "detected",
+        "zip_slip": "blocked"
+      },
+      "finished_at": "2026-08-27T11:38:04.232925Z",
+      "name": "artifact_and_package_tampering",
+      "started_at": "2026-08-27T11:38:04.220671Z",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "dry_run_delivery": "blocked",
+        "false_ack": false,
+        "main_mutation": "blocked"
+      },
+      "finished_at": "2026-08-27T11:38:04.334338Z",
+      "name": "protected_branch_and_browser_false_success",
+      "started_at": "2026-08-27T11:38:04.232936Z",
+      "status": "PASS"
+    }
+  ],
+  "schema": "web-bridge-red-team/v1",
+  "status": "PASS",
+  "total": 15
+}

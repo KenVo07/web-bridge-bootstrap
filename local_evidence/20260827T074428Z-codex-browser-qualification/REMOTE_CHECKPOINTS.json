@@ -1,0 +1,24 @@
+{
+  "schema": "web-bridge-remote-checkpoints/v1",
+  "verified_at": "2026-08-27T07:42:01Z",
+  "repository": "KenVo07/web-bridge-bootstrap",
+  "fetch_remote": "origin",
+  "checkpoints": {
+    "factory/remediation-v3-1-1-20260827": {
+      "head": "5f7a4c7b8a476ec822729a6920df3ff021ef7270",
+      "tree": "e91fe81cc837d8774109e90e12d2c5a5fa28e76b",
+      "matches_authority": true
+    },
+    "implementation/claude-v3-1-1-20260827": {
+      "head": "56150f225a89b64cdb4e5dedf4ea80322c23a573",
+      "tree": "990ca6cfbfd5f614b483bd356d0e5fe9cdb40692",
+      "matches_authority": true
+    }
+  },
+  "protected_remote_heads_before_takeover_push": {
+    "main": "128b89514f088abbf9029b1d7cfc66b99fb084d5",
+    "factory/pro-v3-1-20260827": "676f1a6347152140df59b742662f42e040e06f12",
+    "implementation/codex-v3-1-20260827": "fc2ac8e409792367be67160460720ce11a0d4c9c",
+    "factory/remediation-v3-1-1-20260827": "5f7a4c7b8a476ec822729a6920df3ff021ef7270"
+  }
+}

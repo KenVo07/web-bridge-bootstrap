@@ -1,0 +1,32 @@
+{
+  "schema": "web-bridge-system-chrome-auth-probe/v1",
+  "observed_at": "2026-08-27T07:47:50.468Z",
+  "browser_launch": "system-google-chrome-direct-with-cdp-observation",
+  "browser_version": "146.0.7680.80",
+  "headed": true,
+  "user_data_dir": "/home/khoa/.local/share/web-bridge/chatgpt-canary-profile",
+  "profile_directory": "Default",
+  "requested_url": "https://chatgpt.com/",
+  "observed_url": "https://chatgpt.com/",
+  "title": "ChatGPT: Chat, Work, Create & Code with AI",
+  "selector_counts": {
+    "login_button_exact": 2,
+    "login_link_exact": 0,
+    "signup_button_exact": 1,
+    "composer_mobile_exact": 1,
+    "send_exact": 1,
+    "profile_testid": 0,
+    "account_aria": 0,
+    "main": 1
+  },
+  "dry_run": true,
+  "composer_modified": false,
+  "send_clicked": false,
+  "acknowledgement_inferred_from_ui": false,
+  "browser_storage_read": false,
+  "cookies_read_or_copied": false,
+  "screenshot_path": "/tmp/wb-chatgpt-system-chrome-auth.png",
+  "screenshot_sha256": "bd5726a14fc2b8ed35af8737bb872719b6945c1bcdeaa19ee55a2c97aa2671ad",
+  "screenshot_in_evidence_bundle": false,
+  "authenticated": false
+}

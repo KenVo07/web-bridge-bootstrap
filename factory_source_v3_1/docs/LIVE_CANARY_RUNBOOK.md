@@ -187,7 +187,9 @@ Pass criteria: unique message visibly delivered, page rotation safe, exact ack s
 
 The browser transport may perform one explicit poll against one exact existing
 conversation page. It must resolve exactly one conversation container, at most
-one newest user-authored message container, and exactly one content node. It
+one newest user-authored message container, one author identity node, and
+exactly one content node. Long-message disclosure controls must be excluded
+from content extraction by a uniquely scoped body selector. It
 must not install a MutationObserver, scan arbitrary page content, navigate the
 browser, or treat the browser as durable truth. The observed provider message
 identity is rebound into the command source; when it is unavailable, use a

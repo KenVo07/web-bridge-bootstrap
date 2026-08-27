@@ -1,0 +1,301 @@
+{
+  "schema": "web-bridge-cdp-turn-structure-probe/v1",
+  "observed_at": "2026-08-27T09:42:25.506Z",
+  "cdp_endpoint": "http://127.0.0.1:9222",
+  "observed_url": "https://chatgpt.com/c/6a90002a-c910-83ec-a21c-e4b7e1d445a8",
+  "page_match_count": 1,
+  "conversation_match_count": 1,
+  "turn_count": 4,
+  "structures": [
+    {
+      "turn": {
+        "tag": "section",
+        "id": null,
+        "data_testid": "conversation-turn-1",
+        "role": null,
+        "class_tokens": [
+          "R6Vx5W_threadScrollVars",
+          "[&:has([data-writing-block])>*]:pointer-events-auto",
+          "focus:outline-none",
+          "has-data-writing-block:pointer-events-none",
+          "scroll-mb-[calc(var(--scroll-root-safe-area-inset-bottom,0px)+var(--thread-response-height))]",
+          "scroll-mt-(--sticky-padding-top)",
+          "text-token-text-primary",
+          "w-full"
+        ]
+      },
+      "author_role": "user",
+      "provider_message_id_present": true,
+      "parent_child_count": 1,
+      "child_index": 0,
+      "previous_sibling": null,
+      "next_sibling": null,
+      "ancestors": [
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": []
+        },
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": [
+            "qMYqUG_convSearchResultHighlightRoot"
+          ]
+        },
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": [
+            "flex",
+            "flex-col",
+            "grow",
+            "min-h-0",
+            "text-sm"
+          ]
+        },
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": [
+            "-mb-(--composer-overlap-px)",
+            "[--composer-overlap-px:28px]",
+            "basis-auto",
+            "flex",
+            "flex-col",
+            "grow",
+            "pb-(--composer-overlap-px)",
+            "relative"
+          ]
+        }
+      ]
+    },
+    {
+      "turn": {
+        "tag": "section",
+        "id": null,
+        "data_testid": "conversation-turn-2",
+        "role": null,
+        "class_tokens": [
+          "R6Vx5W_threadScrollVars",
+          "[&:has([data-writing-block])>*]:pointer-events-auto",
+          "focus:outline-none",
+          "has-data-writing-block:pointer-events-none",
+          "scroll-mb-[calc(var(--scroll-root-safe-area-inset-bottom,0px)+var(--thread-response-height))]",
+          "scroll-mt-[calc(var(--header-height)+min(200px,max(70px,20svh)))]",
+          "text-token-text-primary",
+          "w-full"
+        ]
+      },
+      "author_role": "assistant",
+      "provider_message_id_present": true,
+      "parent_child_count": 1,
+      "child_index": 0,
+      "previous_sibling": null,
+      "next_sibling": null,
+      "ancestors": [
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": []
+        },
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": [
+            "qMYqUG_convSearchResultHighlightRoot"
+          ]
+        },
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": [
+            "flex",
+            "flex-col",
+            "grow",
+            "min-h-0",
+            "text-sm"
+          ]
+        },
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": [
+            "-mb-(--composer-overlap-px)",
+            "[--composer-overlap-px:28px]",
+            "basis-auto",
+            "flex",
+            "flex-col",
+            "grow",
+            "pb-(--composer-overlap-px)",
+            "relative"
+          ]
+        }
+      ]
+    },
+    {
+      "turn": {
+        "tag": "section",
+        "id": null,
+        "data_testid": "conversation-turn-3",
+        "role": null,
+        "class_tokens": [
+          "R6Vx5W_threadScrollVars",
+          "[&:has([data-writing-block])>*]:pointer-events-auto",
+          "focus:outline-none",
+          "has-data-writing-block:pointer-events-none",
+          "scroll-mb-[calc(var(--scroll-root-safe-area-inset-bottom,0px)+var(--thread-response-height))]",
+          "scroll-mt-(--sticky-padding-top)",
+          "text-token-text-primary",
+          "w-full"
+        ]
+      },
+      "author_role": "user",
+      "provider_message_id_present": true,
+      "parent_child_count": 1,
+      "child_index": 0,
+      "previous_sibling": null,
+      "next_sibling": null,
+      "ancestors": [
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": []
+        },
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": [
+            "qMYqUG_convSearchResultHighlightRoot"
+          ]
+        },
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": [
+            "flex",
+            "flex-col",
+            "grow",
+            "min-h-0",
+            "text-sm"
+          ]
+        },
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": [
+            "-mb-(--composer-overlap-px)",
+            "[--composer-overlap-px:28px]",
+            "basis-auto",
+            "flex",
+            "flex-col",
+            "grow",
+            "pb-(--composer-overlap-px)",
+            "relative"
+          ]
+        }
+      ]
+    },
+    {
+      "turn": {
+        "tag": "section",
+        "id": null,
+        "data_testid": "conversation-turn-4",
+        "role": null,
+        "class_tokens": [
+          "R6Vx5W_threadScrollVars",
+          "[&:has([data-writing-block])>*]:pointer-events-auto",
+          "focus:outline-none",
+          "has-data-writing-block:pointer-events-none",
+          "scroll-mb-[calc(var(--scroll-root-safe-area-inset-bottom,0px)+var(--thread-response-height))]",
+          "scroll-mt-[calc(var(--header-height)+min(200px,max(70px,20svh)))]",
+          "text-token-text-primary",
+          "w-full"
+        ]
+      },
+      "author_role": "assistant",
+      "provider_message_id_present": true,
+      "parent_child_count": 1,
+      "child_index": 0,
+      "previous_sibling": null,
+      "next_sibling": null,
+      "ancestors": [
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": []
+        },
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": [
+            "qMYqUG_convSearchResultHighlightRoot"
+          ]
+        },
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": [
+            "flex",
+            "flex-col",
+            "grow",
+            "min-h-0",
+            "text-sm"
+          ]
+        },
+        {
+          "tag": "div",
+          "id": null,
+          "data_testid": null,
+          "role": null,
+          "class_tokens": [
+            "-mb-(--composer-overlap-px)",
+            "[--composer-overlap-px:28px]",
+            "basis-auto",
+            "flex",
+            "flex-col",
+            "grow",
+            "pb-(--composer-overlap-px)",
+            "relative"
+          ]
+        }
+      ]
+    }
+  ],
+  "message_text_read": false,
+  "send_clicks": 0,
+  "page_reloaded": false,
+  "browser_closed_or_relaunched": false,
+  "browser_storage_read": false,
+  "cookies_read_or_copied": false
+}

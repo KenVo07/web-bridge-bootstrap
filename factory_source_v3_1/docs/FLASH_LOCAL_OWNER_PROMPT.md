@@ -169,7 +169,7 @@ Inbound browser polling is a bounded pull seam, not broad DOM scraping or prompt
 - a fake-backed regression test for every observed selector/normalization rule.
 
 The poll must reject zero or multiple page/container matches and multiple
-message/content matches. A zero-match newest-message selector is inert. It may
+message/identity/content matches. A zero-match newest-message selector is inert. It may
 read only that one user-authored content node, must never install a permanent
 observer, and must bind the stable provider message ID when present. If that ID
 is absent, derive a deterministic identity from the logical conversation and

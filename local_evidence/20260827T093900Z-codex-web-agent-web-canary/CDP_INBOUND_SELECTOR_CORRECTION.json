@@ -1,0 +1,23 @@
+{
+  "schema": "web-bridge-cdp-inbound-selector-correction/v1",
+  "observed_at": "2026-08-27T09:43:04.576Z",
+  "cdp_endpoint": "http://127.0.0.1:9222",
+  "expected_url": "https://chatgpt.com/c/6a90002a-c910-83ec-a21c-e4b7e1d445a8",
+  "page_match_count": 1,
+  "conversation_selector": "main#main:visible",
+  "inbound_message_selector": "xpath=(.//section[starts-with(@data-testid, \"conversation-turn-\")][.//*[@data-message-author-role=\"user\"]])[last()]",
+  "inbound_content_selector": "[data-message-author-role=\"user\"]",
+  "message_text_read": false,
+  "send_clicks": 0,
+  "page_reloaded": false,
+  "browser_closed_or_relaunched": false,
+  "browser_storage_read": false,
+  "cookies_read_or_copied": false,
+  "observed_url": "https://chatgpt.com/c/6a90002a-c910-83ec-a21c-e4b7e1d445a8",
+  "conversation_match_count": 1,
+  "message_match_count": 1,
+  "content_match_count": 1,
+  "message_testid": "conversation-turn-3",
+  "author_role": "user",
+  "provider_message_id_present": true
+}

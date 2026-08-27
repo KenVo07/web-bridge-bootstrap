@@ -35,5 +35,6 @@ dry_run = true
 # user-authored turn and rejects ambiguity; no background observer is installed.
 # logical_conversation_id = "<bridge-logical-conversation-id>"
 # conversation_selector = "main#main:visible"
-# inbound_message_selector = "section[data-testid^='conversation-turn-']:has([data-message-author-role='user']):not(:has(~ section[data-testid^='conversation-turn-'] [data-message-author-role='user']))"
-# inbound_content_selector = "[data-message-author-role='user']"
+# inbound_message_selector = "xpath=(.//section[starts-with(@data-testid, 'conversation-turn-')][.//*[@data-message-author-role='user']])[last()]"
+# inbound_identity_selector = "[data-message-author-role='user']"
+# inbound_content_selector = "[data-message-author-role='user'] [data-testid='collapsible-user-message-content'], [data-message-author-role='user']:not(:has([data-testid='collapsible-user-message-content']))"

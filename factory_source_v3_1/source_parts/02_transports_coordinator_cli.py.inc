@@ -73,6 +73,7 @@ class InboundBrowserSnapshot:
     page_match_count: int
     conversation_match_count: int
     message_match_count: int
+    identity_match_count: int
     content_match_count: int
     text: str
     provider_message_id: str | None
@@ -120,6 +121,8 @@ def bounded_inbound_commands(
         return []
     if snapshot.message_match_count != 1:
         raise StateError(f"expected at most one inbound message match; got {snapshot.message_match_count}")
+    if snapshot.identity_match_count != 1:
+        raise StateError(f"expected exactly one inbound identity match; got {snapshot.identity_match_count}")
     if snapshot.content_match_count != 1:
         raise StateError(f"expected exactly one inbound content match; got {snapshot.content_match_count}")
 
@@ -224,7 +227,7 @@ class PlaywrightChatGPTTransport:
     def poll_commands(self, limit: int = 100) -> list[str]:
         required = {
             "cdp_endpoint", "conversation_selector", "inbound_message_selector",
-            "inbound_content_selector", "logical_conversation_id",
+            "inbound_identity_selector", "inbound_content_selector", "logical_conversation_id",
         }
         missing = required - set(self.profile)
         if missing:
@@ -234,30 +237,34 @@ class PlaywrightChatGPTTransport:
             browser = p.chromium.connect_over_cdp(str(self.profile["cdp_endpoint"]))
             page, page_count = self._cdp_page(browser)
             if page is None:
-                snapshot = InboundBrowserSnapshot(page_count, 0, 0, 0, "", None)
+                snapshot = InboundBrowserSnapshot(page_count, 0, 0, 0, 0, "", None)
             else:
                 conversation = page.locator(str(self.profile["conversation_selector"]))
                 conversation_count = conversation.count()
                 if conversation_count != 1:
-                    snapshot = InboundBrowserSnapshot(page_count, conversation_count, 0, 0, "", None)
+                    snapshot = InboundBrowserSnapshot(page_count, conversation_count, 0, 0, 0, "", None)
                 else:
                     message = conversation.locator(str(self.profile["inbound_message_selector"]))
                     message_count = message.count()
                     if message_count != 1:
                         snapshot = InboundBrowserSnapshot(
-                            page_count, conversation_count, message_count, 0, "", None
+                            page_count, conversation_count, message_count, 0, 0, "", None
                         )
                     else:
+                        identity = message.locator(str(self.profile["inbound_identity_selector"]))
+                        identity_count = identity.count()
                         content = message.locator(str(self.profile["inbound_content_selector"]))
                         content_count = content.count()
-                        if content_count != 1:
+                        if identity_count != 1 or content_count != 1:
                             snapshot = InboundBrowserSnapshot(
-                                page_count, conversation_count, message_count, content_count, "", None
+                                page_count, conversation_count, message_count, identity_count,
+                                content_count, "", None,
                             )
                         else:
                             snapshot = InboundBrowserSnapshot(
-                                page_count, conversation_count, message_count, content_count,
-                                content.inner_text(), content.get_attribute("data-message-id"),
+                                page_count, conversation_count, message_count, identity_count,
+                                content_count, content.inner_text(),
+                                identity.get_attribute("data-message-id"),
                             )
         return bounded_inbound_commands(
             snapshot, str(self.profile["logical_conversation_id"])

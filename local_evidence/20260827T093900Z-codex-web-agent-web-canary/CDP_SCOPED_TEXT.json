@@ -1,0 +1,18 @@
+{
+  "schema": "web-bridge-cdp-scoped-canary-text/v1",
+  "observed_at": "2026-08-27T09:46:35.577Z",
+  "cdp_endpoint": "http://127.0.0.1:9222",
+  "observed_url": "https://chatgpt.com/c/6a90002a-c910-83ec-a21c-e4b7e1d445a8",
+  "conversation_match_count": 1,
+  "message_match_count": 1,
+  "content_match_count": 1,
+  "provider_message_id": "bfff4a58-c3f9-4c43-aa7b-1ffa7557ed7a",
+  "author_role": "user",
+  "exact_scoped_canary_text": "<<<WEB_BRIDGE_COMMAND_V1>>>\n{\"action\":\"run_agent\",\"command_id\":\"WEB-BRIDGE-E2E-20260827-094133\",\"conversation_id\":\"chatgpt-e2e-20260827\",\"deadline\":\"2026-08-27T10:11:33.551692Z\",\"idempotency_key\":\"intent-WEB-BRIDGE-E2E-20260827-094133\",\"issued_at\":\"2026-08-27T09:41:33.551692Z\",\"payload\":{\"adapter\":\"codex-business-2\",\"prompt\":\"This is a harmless disposable Web Bridge qualification canary. Do not modify files and do not run commands. Reply with exactly this marker and nothing else:\\nWEB-BRIDGE-E2E-20260827-094133\",\"timeout_seconds\":300},\"preconditions\":{\"expected_branch\":\"canary/web-bridge-e2e\",\"expected_head\":\"b49d464727cb7ec86ac7e509ca2b5da13aaf8814\",\"expected_tree\":\"4b825dc642cb6eb9a060e54bf8d69288fbee4904\",\"require_clean\":true},\"project_id\":\"project-e2e\",\"protocol_version\":1,\"source\":{\"message_id\":\"browser-observation-rebind-required\",\"provider\":\"chatgpt\"}}\n<<<END_WEB_BRIDGE_COMMAND_V1>>>\nShow more",
+  "text_length": 913,
+  "send_clicks": 0,
+  "page_reloaded": false,
+  "browser_closed_or_relaunched": false,
+  "browser_storage_read": false,
+  "cookies_read_or_copied": false
+}

@@ -1,0 +1,175 @@
+{
+  "schema": "web-bridge-cdp-scoped-content-structure/v1",
+  "observed_at": "2026-08-27T09:47:08.198Z",
+  "cdp_endpoint": "http://127.0.0.1:9222",
+  "observed_url": "https://chatgpt.com/c/6a90002a-c910-83ec-a21c-e4b7e1d445a8",
+  "structure": {
+    "tag": "div",
+    "id": null,
+    "data_testid": null,
+    "data_message_author_role": "user",
+    "data_message_id": "bfff4a58-c3f9-4c43-aa7b-1ffa7557ed7a",
+    "role": null,
+    "aria_label": null,
+    "class_tokens": [
+      "[.text-message+&]:mt-1",
+      "break-words",
+      "flex",
+      "flex-col",
+      "gap-2",
+      "items-end",
+      "keyboard-focused:focus-ring",
+      "min-h-8",
+      "outline-none",
+      "relative",
+      "text-message",
+      "text-start",
+      "w-full",
+      "whitespace-normal"
+    ],
+    "direct_text": "",
+    "inner_text_length": 913,
+    "children": [
+      {
+        "tag": "div",
+        "id": null,
+        "data_testid": null,
+        "data_message_author_role": null,
+        "data_message_id": null,
+        "role": null,
+        "aria_label": null,
+        "class_tokens": [
+          "empty:hidden",
+          "flex",
+          "flex-col",
+          "gap-1",
+          "items-end",
+          "rtl:items-start",
+          "w-full"
+        ],
+        "direct_text": "",
+        "inner_text_length": 913,
+        "children": [
+          {
+            "tag": "div",
+            "id": null,
+            "data_testid": null,
+            "data_message_author_role": null,
+            "data_message_id": null,
+            "role": null,
+            "aria_label": null,
+            "class_tokens": [
+              "flex",
+              "flex-col",
+              "items-start",
+              "max-w-(--user-chat-width,70%)",
+              "rtl:items-end",
+              "rtl:self-start",
+              "self-end",
+              "w-fit"
+            ],
+            "direct_text": "",
+            "inner_text_length": 913,
+            "children": [
+              {
+                "tag": "div",
+                "id": null,
+                "data_testid": null,
+                "data_message_author_role": null,
+                "data_message_id": null,
+                "role": null,
+                "aria_label": null,
+                "class_tokens": [
+                  "contents",
+                  "w-full"
+                ],
+                "direct_text": "",
+                "inner_text_length": 913,
+                "children": [
+                  {
+                    "tag": "div",
+                    "id": null,
+                    "data_testid": null,
+                    "data_message_author_role": null,
+                    "data_message_id": null,
+                    "role": null,
+                    "aria_label": null,
+                    "class_tokens": [
+                      "corner-superellipse/0.98",
+                      "leading-6",
+                      "min-w-0",
+                      "overflow-hidden",
+                      "px-4",
+                      "py-2.5",
+                      "relative",
+                      "rounded-[22px]",
+                      "user-message-bubble-color",
+                      "w-full"
+                    ],
+                    "direct_text": "",
+                    "inner_text_length": 913,
+                    "children": [
+                      {
+                        "tag": "div",
+                        "id": null,
+                        "data_testid": "collapsible-user-message-root",
+                        "data_message_author_role": null,
+                        "data_message_id": null,
+                        "role": null,
+                        "aria_label": null,
+                        "class_tokens": [
+                          "A_HxFq_root"
+                        ],
+                        "direct_text": "",
+                        "inner_text_length": 913,
+                        "children": [
+                          {
+                            "tag": "div",
+                            "id": "_r_ai_",
+                            "data_testid": "collapsible-user-message-content",
+                            "data_message_author_role": null,
+                            "data_message_id": null,
+                            "role": null,
+                            "aria_label": null,
+                            "class_tokens": [
+                              "A_HxFq_content"
+                            ],
+                            "direct_text": "",
+                            "inner_text_length": 903,
+                            "children": []
+                          },
+                          {
+                            "tag": "button",
+                            "id": null,
+                            "data_testid": "collapsible-user-message-toggle",
+                            "data_message_author_role": null,
+                            "data_message_id": null,
+                            "role": null,
+                            "aria_label": null,
+                            "class_tokens": [
+                              "A_HxFq_toggleControl",
+                              "select-none"
+                            ],
+                            "direct_text": "",
+                            "inner_text_length": 9,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scope": "one exact latest user-authored message content node",
+  "send_clicks": 0,
+  "page_reloaded": false,
+  "browser_closed_or_relaunched": false,
+  "browser_storage_read": false,
+  "cookies_read_or_copied": false
+}

@@ -643,12 +643,14 @@ class PlaywrightInboundTests(unittest.TestCase):
         page_matches: int = 1,
         conversation_matches: int = 1,
         message_matches: int = 1,
+        identity_matches: int = 1,
         content_matches: int = 1,
     ) -> wb.InboundBrowserSnapshot:
         return wb.InboundBrowserSnapshot(
             page_match_count=page_matches,
             conversation_match_count=conversation_matches,
             message_match_count=message_matches,
+            identity_match_count=identity_matches,
             content_match_count=content_matches,
             text=text,
             provider_message_id=provider_message_id,
@@ -763,13 +765,20 @@ class PlaywrightInboundTests(unittest.TestCase):
         with self.assertRaises(wb.StateError):
             self.bounded(frame, conversation_matches=0)
         self.assertEqual(self.bounded(frame, message_matches=0), [])
+        with self.assertRaises(wb.StateError):
+            self.bounded(frame, identity_matches=0)
+        with self.assertRaises(wb.StateError):
+            self.bounded(frame, content_matches=0)
         wrong_conversation = command(conversation_id="other-conversation").framed()
         with self.assertRaises(wb.ContractError):
             self.bounded(wrong_conversation)
 
     def test_multiple_selector_matches_are_red_and_create_no_execution(self) -> None:
         frame = command().framed()
-        for field in ("page_matches", "conversation_matches", "message_matches", "content_matches"):
+        for field in (
+            "page_matches", "conversation_matches", "message_matches",
+            "identity_matches", "content_matches",
+        ):
             with self.subTest(field=field), self.assertRaises(wb.StateError):
                 self.bounded(frame, **{field: 2})
 
@@ -793,8 +802,15 @@ class PlaywrightInboundTests(unittest.TestCase):
         frame = command(source={"provider": "chatgpt", "message_id": "placeholder"}).framed()
         selectors = {
             "conversation": "main#main:visible",
-            "message": "section[data-testid='conversation-turn-canary']",
-            "content": "[data-message-author-role='user']",
+            "message": (
+                "xpath=(.//section[starts-with(@data-testid, 'conversation-turn-')]"
+                "[.//*[@data-message-author-role='user']])[last()]"
+            ),
+            "identity": "[data-message-author-role='user']",
+            "content": (
+                "[data-message-author-role='user'] [data-testid='collapsible-user-message-content'], "
+                "[data-message-author-role='user']:not(:has([data-testid='collapsible-user-message-content']))"
+            ),
             "composer": "#prompt-textarea[contenteditable='true']",
             "send": "button[data-testid='send-button']",
         }
@@ -812,6 +828,8 @@ class PlaywrightInboundTests(unittest.TestCase):
                 calls.append((f"{self.name}.locator", selector))
                 if self.name == "conversation" and selector == selectors["message"]:
                     return message
+                if self.name == "message" and selector == selectors["identity"]:
+                    return identity
                 if self.name == "message" and selector == selectors["content"]:
                     return content
                 raise AssertionError(f"unexpected nested selector: {self.name} {selector}")
@@ -835,6 +853,7 @@ class PlaywrightInboundTests(unittest.TestCase):
 
         conversation = FakeLocator("conversation")
         message = FakeLocator("message")
+        identity = FakeLocator("identity")
         content = FakeLocator("content")
         composer = FakeLocator("composer")
         sender = FakeLocator("send")
@@ -881,6 +900,7 @@ class PlaywrightInboundTests(unittest.TestCase):
             "conversation_url": page.url,
             "conversation_selector": selectors["conversation"],
             "inbound_message_selector": selectors["message"],
+            "inbound_identity_selector": selectors["identity"],
             "inbound_content_selector": selectors["content"],
             "logical_conversation_id": "conversation-1",
             "composer_selector": selectors["composer"],
@@ -895,6 +915,7 @@ class PlaywrightInboundTests(unittest.TestCase):
         self.assertEqual(calls.count(("connect_over_cdp", "http://127.0.0.1:9222")), 2)
         self.assertIn(("page.locator", selectors["conversation"]), calls)
         self.assertIn(("conversation.locator", selectors["message"]), calls)
+        self.assertIn(("message.locator", selectors["identity"]), calls)
         self.assertIn(("message.locator", selectors["content"]), calls)
         self.assertIn(("page.locator", selectors["composer"]), calls)
         self.assertIn(("page.locator", selectors["send"]), calls)

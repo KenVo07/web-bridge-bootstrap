@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic clean-copy verifier for Web Bridge Bootstrap V3.1."""
+"""Deterministic clean-copy verifier for Web Bridge Bootstrap V3.1.1."""
 from __future__ import annotations
 
 import argparse
@@ -226,7 +226,7 @@ def verify(root: Path) -> dict[str, Any]:
     ]
     return {
         "schema": "web-bridge-factory-verification/v1",
-        "factory_version": "3.1.0",
+        "factory_version": "3.1.1",
         "status": "PASS" if not failures else "FAIL",
         "factory_verification": "PASS" if not failures else "FAIL",
         "flash_readiness": "PASS" if not failures else "FAIL",

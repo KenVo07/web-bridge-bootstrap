@@ -1,4 +1,4 @@
-# Web Bridge Bootstrap — Factory Source V3.1
+# Web Bridge Bootstrap — Factory Source V3.1.1
 
 This directory is a self-contained, dependency-free factory implementation of the Web Bridge bootstrap. The audited runtime is stored as three reviewable source parts and deterministically materialized as `web_bridge.py` by `materialize.py`. Contracts, SQLite state, effect authorization, detached execution, recovery, routing, packages, transports, Doctor, CLI, tests, red-team, and handoff policy are all part of this remote source tree.
 

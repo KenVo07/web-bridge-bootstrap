@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Web Bridge Bootstrap V3.1.
+"""Web Bridge Bootstrap V3.1.1.
 
 A dependency-free local bridge core built around strict framed commands, SQLite
 WAL durability, exact-once effect authorization, detached workers, immutable
@@ -33,7 +33,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Protocol, Sequence
 
-VERSION = "3.1.0"
+VERSION = "3.1.1"
 PROTOCOL_VERSION = 1
 COMMAND_BEGIN = "<<<WEB_BRIDGE_COMMAND_V1>>>"
 COMMAND_END = "<<<END_WEB_BRIDGE_COMMAND_V1>>>"

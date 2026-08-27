@@ -135,36 +135,56 @@ class ContractTests(unittest.TestCase):
         with self.assertRaises(wb.ContractError):
             expired.assert_not_expired(now)
 
-    def test_semantic_digest_normalizes_transport_retry_metadata_but_preserves_intent(self) -> None:
+    def test_semantic_digest_ignores_command_and_message_retry_metadata(self) -> None:
         a = command(
             command_id="cmd-a",
             idempotency_key="same",
-            source={"provider": "chatgpt", "message_id": "message-a"},
+            source={"provider": "chatgpt", "message_id": "message-a", "authority_scope": "team-a"},
         )
         retry = command(
             command_id="cmd-b",
             idempotency_key="same",
             issued=dt.datetime.now(UTC) + dt.timedelta(seconds=1),
-            source={"provider": "chatgpt", "message_id": "message-b"},
+            source={"provider": "chatgpt", "message_id": "message-b", "authority_scope": "team-a"},
+        )
+        self.assertEqual(a.semantic_digest, retry.semantic_digest)
+
+    def test_semantic_digest_preserves_provider_and_source_authority(self) -> None:
+        a = command(
+            command_id="cmd-a",
+            idempotency_key="same",
+            source={"provider": "chatgpt", "message_id": "message-a", "authority_scope": "team-a"},
         )
         different_provider = command(
             command_id="cmd-c",
             idempotency_key="same",
-            source={"provider": "other-provider", "message_id": "message-c"},
+            source={"provider": "other-provider", "message_id": "message-c", "authority_scope": "team-a"},
         )
-        different_payload = command(
+        different_authority_scope = command(
             command_id="cmd-d",
             idempotency_key="same",
-            payload={"argv": [Path(sys.executable).name, "-c", "print('different')"]},
-            source={"provider": "chatgpt", "message_id": "message-d"},
+            source={"provider": "chatgpt", "message_id": "message-d", "authority_scope": "team-b"},
         )
-        different_idempotency_intent = command(
+        self.assertNotEqual(a.semantic_digest, different_provider.semantic_digest)
+        self.assertNotEqual(a.semantic_digest, different_authority_scope.semantic_digest)
+
+    def test_semantic_digest_preserves_payload_and_idempotency_intent(self) -> None:
+        a = command(
+            command_id="cmd-a",
+            idempotency_key="same",
+            source={"provider": "chatgpt", "message_id": "message-a"},
+        )
+        different_payload = command(
             command_id="cmd-e",
-            idempotency_key="different",
+            idempotency_key="same",
+            payload={"argv": [Path(sys.executable).name, "-c", "print('different')"]},
             source={"provider": "chatgpt", "message_id": "message-e"},
         )
-        self.assertEqual(a.semantic_digest, retry.semantic_digest)
-        self.assertNotEqual(a.semantic_digest, different_provider.semantic_digest)
+        different_idempotency_intent = command(
+            command_id="cmd-f",
+            idempotency_key="different",
+            source={"provider": "chatgpt", "message_id": "message-f"},
+        )
         self.assertNotEqual(a.semantic_digest, different_payload.semantic_digest)
         self.assertNotEqual(a.semantic_digest, different_idempotency_intent.semantic_digest)
 

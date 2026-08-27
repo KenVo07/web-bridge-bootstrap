@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standalone adversarial verification for Web Bridge Bootstrap V3.1."""
+"""Standalone adversarial verification for Web Bridge Bootstrap V3.1.1."""
 from __future__ import annotations
 
 import datetime as dt

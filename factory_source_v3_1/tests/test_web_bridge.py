@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import json
 import os
@@ -88,6 +89,21 @@ def command(
             "source": source if source is not None else {"provider": "test", "message_id": command_id},
         }
     )
+
+
+def control_frame(
+    *,
+    conversation_id: str = "conversation-1",
+    ack_token: str | None = None,
+    embedded_command: wb.CommandEnvelope | None = None,
+) -> str:
+    body = {
+        "protocol_version": 1,
+        "conversation_id": conversation_id,
+        "ack_token": ack_token,
+        "command": embedded_command.as_dict() if embedded_command is not None else None,
+    }
+    return wb.CONTROL_BEGIN + "\n" + wb.canonical_json(body) + "\n" + wb.CONTROL_END
 
 
 class ContractTests(unittest.TestCase):
@@ -193,6 +209,104 @@ class ContractTests(unittest.TestCase):
         schema_actions = set(wb.command_schema()["properties"]["action"]["enum"])
         self.assertEqual(schema_actions, wb.ALLOWED_ACTIONS)
         self.assertEqual(wb.effect_result_schema()["properties"]["status"]["enum"], ["SUCCEEDED", "FAILED", "CANCELLED"])
+
+
+class SupervisorControlTests(unittest.TestCase):
+    def snapshot(
+        self,
+        text: str,
+        *,
+        author_role: str = "assistant",
+        provider_message_id: str | None = "assistant-message-1",
+        page_matches: int = 1,
+        conversation_matches: int = 1,
+        message_matches: int = 1,
+        identity_matches: int = 1,
+        content_matches: int = 1,
+    ) -> wb.InboundBrowserSnapshot:
+        return wb.InboundBrowserSnapshot(
+            page_match_count=page_matches,
+            conversation_match_count=conversation_matches,
+            message_match_count=message_matches,
+            identity_match_count=identity_matches,
+            content_match_count=content_matches,
+            text=text,
+            provider_message_id=provider_message_id,
+            author_role=author_role,
+        )
+
+    def bounded(self, text: str, **kwargs: object) -> list[wb.TransportControl]:
+        return wb.bounded_inbound_controls(
+            self.snapshot(text, **kwargs), logical_conversation_id="conversation-1"
+        )
+
+    def web_command(self, **kwargs: object) -> wb.CommandEnvelope:
+        defaults = {
+            "action": "git_status",
+            "payload": {},
+            "source": {"provider": "chatgpt", "message_id": "browser-retry-only"},
+        }
+        defaults.update(kwargs)
+        return command(**defaults)
+
+    def test_assistant_control_is_accepted_and_provider_identity_is_rebound(self) -> None:
+        observed = self.bounded(control_frame(embedded_command=self.web_command()))
+        self.assertEqual(len(observed), 1)
+        self.assertEqual(observed[0].author_role, "assistant")
+        parsed = wb.CommandEnvelope.parse_frame(observed[0].command_text)
+        self.assertEqual(parsed.source["provider"], "chatgpt")
+        self.assertEqual(parsed.source["message_id"], "chatgpt:assistant-message-1")
+
+    def test_user_authored_command_is_not_supervisor_inbound(self) -> None:
+        frame = control_frame(embedded_command=self.web_command())
+        with self.assertRaises(wb.SecurityError):
+            self.bounded(frame, author_role="user")
+
+    def test_prose_and_legacy_command_without_control_frame_are_inert(self) -> None:
+        self.assertEqual(self.bounded("ordinary assistant prose"), [])
+        self.assertEqual(self.bounded(self.web_command().framed()), [])
+
+    def test_prose_wrapped_multiple_and_nested_controls_are_rejected(self) -> None:
+        frame = control_frame(embedded_command=self.web_command())
+        for invalid in (
+            "prefix\n" + frame,
+            frame + "\n" + frame,
+            wb.CONTROL_BEGIN + "\n" + frame + "\n" + wb.CONTROL_END,
+        ):
+            with self.subTest(invalid=invalid[:40]), self.assertRaises(wb.ContractError):
+                self.bounded(invalid)
+
+    def test_duplicate_keys_wrong_conversation_and_wrong_provider_are_rejected(self) -> None:
+        duplicate = (
+            wb.CONTROL_BEGIN
+            + '\n{"protocol_version":1,"protocol_version":1,"conversation_id":"conversation-1",'
+            '"ack_token":"ack-1","command":null}\n'
+            + wb.CONTROL_END
+        )
+        with self.assertRaises(wb.ContractError):
+            self.bounded(duplicate)
+        with self.assertRaises(wb.ContractError):
+            self.bounded(control_frame(conversation_id="conversation-other", ack_token="ack-1"))
+        wrong_provider = command(
+            action="git_status", payload={},
+            source={"provider": "other", "message_id": "placeholder"},
+        )
+        with self.assertRaises(wb.ContractError):
+            self.bounded(control_frame(embedded_command=wrong_provider))
+
+    def test_control_requires_ack_or_command_and_rejects_unknown_fields(self) -> None:
+        with self.assertRaises(wb.ContractError):
+            self.bounded(control_frame())
+        body = {
+            "protocol_version": 1,
+            "conversation_id": "conversation-1",
+            "ack_token": "ack-1",
+            "command": None,
+            "extra": True,
+        }
+        frame = wb.CONTROL_BEGIN + "\n" + wb.canonical_json(body) + "\n" + wb.CONTROL_END
+        with self.assertRaises(wb.ContractError):
+            self.bounded(frame)
 
 
 class SecurityTests(unittest.TestCase):
@@ -410,6 +524,145 @@ class CoordinatorTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.coordinator.close()
         self.tmp.cleanup()
+
+    def observed_control(
+        self,
+        *,
+        ack_token: str | None = None,
+        embedded_command: wb.CommandEnvelope | None = None,
+        conversation_id: str = "conversation-1",
+        provider_message_id: str = "assistant-control-1",
+    ) -> wb.TransportControl:
+        return wb.TransportControl(
+            conversation_id=conversation_id,
+            ack_token=ack_token,
+            command_text=embedded_command.framed() if embedded_command is not None else None,
+            provider_message_id=provider_message_id,
+            author_role="assistant",
+        )
+
+    def complete_and_send(self, task: dict[str, object]) -> tuple[str, str]:
+        with self.coordinator.store.transaction() as tx:
+            tx.execute(
+                "UPDATE effects SET state='LAUNCHING' WHERE effect_key=?",
+                (task["effect_key"],),
+            )
+            tx.execute(
+                "UPDATE tasks SET state='RUNNING' WHERE task_id=?",
+                (task["task_id"],),
+            )
+        result = wb.EffectResult(
+            1, str(task["effect_key"]), str(task["task_id"]), "SUCCEEDED",
+            wb.utcnow(), wb.utcnow(), 0, None, None, {"ok": True}, None,
+        )
+        message_id = self.coordinator.store.complete_effect(result)
+        self.coordinator.store.mark_sent(message_id)
+        row = self.coordinator.store.connection.execute(
+            "SELECT ack_token FROM outbox WHERE message_id=?", (message_id,)
+        ).fetchone()
+        return message_id, str(row["ack_token"])
+
+    def test_invalid_or_cross_conversation_ack_blocks_bundled_command(self) -> None:
+        first = self.coordinator.dispatch_text(command(action="git_status", payload={}).framed())
+        message_id, ack_token = self.complete_and_send(first["task"])
+        next_command = command(
+            command_id="cmd-2", idempotency_key="idem-2", action="git_status", payload={},
+            source={"provider": "chatgpt", "message_id": "retry-only"},
+        )
+        with self.assertRaises(wb.ContractError):
+            self.coordinator.process_control(
+                self.observed_control(ack_token="ack-forged", embedded_command=next_command)
+            )
+        self.assertEqual(
+            self.coordinator.store.connection.execute("SELECT count(*) FROM tasks").fetchone()[0], 1
+        )
+        self.assertEqual(
+            self.coordinator.store.connection.execute(
+                "SELECT state FROM outbox WHERE message_id=?", (message_id,)
+            ).fetchone()[0],
+            "SENT",
+        )
+        with self.assertRaises(wb.ContractError):
+            self.coordinator.process_control(
+                self.observed_control(
+                    ack_token=ack_token,
+                    embedded_command=dataclasses.replace(next_command, conversation_id="conversation-2"),
+                    conversation_id="conversation-2",
+                )
+            )
+        self.assertEqual(
+            self.coordinator.store.connection.execute("SELECT count(*) FROM tasks").fetchone()[0], 1
+        )
+
+    def test_unacknowledged_result_blocks_new_command_without_ack(self) -> None:
+        first = self.coordinator.dispatch_text(command(action="git_status", payload={}).framed())
+        self.complete_and_send(first["task"])
+        next_command = command(
+            command_id="cmd-2", idempotency_key="idem-2", action="git_status", payload={},
+            source={"provider": "chatgpt", "message_id": "retry-only"},
+        )
+        with self.assertRaises(wb.StateError):
+            self.coordinator.process_control(self.observed_control(embedded_command=next_command))
+        self.assertEqual(
+            self.coordinator.store.connection.execute("SELECT count(*) FROM tasks").fetchone()[0], 1
+        )
+
+    def test_valid_ack_and_next_command_chain_and_replay_are_idempotent(self) -> None:
+        first_command = command(
+            action="git_status", payload={},
+            source={"provider": "chatgpt", "message_id": "retry-only-1"},
+        )
+        first = self.coordinator.process_control(
+            self.observed_control(embedded_command=first_command)
+        )["command"]
+        _, first_ack = self.complete_and_send(first["task"])
+        next_command = command(
+            command_id="cmd-2", idempotency_key="idem-2", action="git_status", payload={},
+            source={"provider": "chatgpt", "message_id": "retry-only-2"},
+        )
+        bundled = self.observed_control(
+            ack_token=first_ack,
+            embedded_command=next_command,
+            provider_message_id="assistant-control-2",
+        )
+        chained = self.coordinator.process_control(bundled)
+        self.assertTrue(chained["acknowledged"])
+        self.assertTrue(chained["command"]["accepted"])
+        self.assertEqual(
+            self.coordinator.store.connection.execute(
+                "SELECT state FROM outbox WHERE ack_token=?", (first_ack,)
+            ).fetchone()[0],
+            "ACKED",
+        )
+        replay = self.coordinator.process_control(bundled)
+        self.assertTrue(replay["acknowledged"])
+        self.assertTrue(replay["command"]["duplicate"])
+        self.assertEqual(
+            self.coordinator.store.connection.execute("SELECT count(*) FROM effects").fetchone()[0], 2
+        )
+        _, second_ack = self.complete_and_send(chained["command"]["task"])
+        final = self.coordinator.process_control(
+            self.observed_control(
+                ack_token=second_ack,
+                provider_message_id="assistant-control-3",
+            )
+        )
+        self.assertTrue(final["acknowledged"])
+        self.assertIsNone(final["command"])
+        self.assertTrue(
+            self.coordinator.process_control(
+                self.observed_control(
+                    ack_token=second_ack,
+                    provider_message_id="assistant-control-3",
+                )
+            )["acknowledged"]
+        )
+        self.assertEqual(
+            self.coordinator.store.connection.execute(
+                "SELECT count(*) FROM outbox WHERE state='ACKED'"
+            ).fetchone()[0],
+            2,
+        )
 
     def test_git_preconditions_are_enforced_before_acceptance(self) -> None:
         head = git(self.root, "rev-parse", "HEAD")

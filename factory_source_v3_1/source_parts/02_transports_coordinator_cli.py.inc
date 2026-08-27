@@ -1,5 +1,17 @@
 
+@dataclasses.dataclass(frozen=True)
+class TransportControl:
+    """One causally related transport observation, preserving ACK-before-command order."""
+
+    conversation_id: str | None
+    ack_token: str | None
+    command_text: str | None
+    provider_message_id: str | None = None
+    author_role: str | None = None
+
+
 class Transport(Protocol):
+    def poll_controls(self, limit: int = 100) -> list[TransportControl]: ...
     def poll_commands(self, limit: int = 100) -> list[str]: ...
     def deliver(self, message_id: str, framed_result: str) -> None: ...
     def poll_ack_tokens(self) -> list[str]: ...
@@ -77,6 +89,7 @@ class InboundBrowserSnapshot:
     content_match_count: int
     text: str
     provider_message_id: str | None
+    author_role: str | None = None
 
 
 def _normalized_browser_text(text: str) -> str:
@@ -145,6 +158,52 @@ def bounded_inbound_commands(
     )
     rebound = dataclasses.replace(command, source=source)
     return [rebound.framed()]
+
+
+def bounded_inbound_controls(
+    snapshot: InboundBrowserSnapshot, logical_conversation_id: str
+) -> list[TransportControl]:
+    """Convert one exact assistant-authored DOM turn into one causal control."""
+
+    require_id(logical_conversation_id, "logical_conversation_id")
+    if snapshot.page_match_count != 1:
+        raise StateError(f"expected exactly one configured browser page; got {snapshot.page_match_count}")
+    if snapshot.conversation_match_count != 1:
+        raise StateError(
+            f"expected exactly one configured conversation container; got {snapshot.conversation_match_count}"
+        )
+    if snapshot.message_match_count == 0:
+        return []
+    if snapshot.message_match_count != 1:
+        raise StateError(f"expected at most one inbound assistant message match; got {snapshot.message_match_count}")
+    if snapshot.identity_match_count != 1:
+        raise StateError(f"expected exactly one inbound assistant identity match; got {snapshot.identity_match_count}")
+    if snapshot.content_match_count != 1:
+        raise StateError(f"expected exactly one inbound assistant content match; got {snapshot.content_match_count}")
+    if snapshot.author_role != "assistant":
+        raise SecurityError(f"supervisor inbound must be assistant-authored; got {snapshot.author_role!r}")
+
+    text = _normalized_browser_text(snapshot.text)
+    if CONTROL_BEGIN not in text and CONTROL_END not in text:
+        return []
+    control = SupervisorControl.parse_frame(text)
+    if control.conversation_id != logical_conversation_id:
+        raise ContractError("browser control conversation_id does not match configured logical conversation")
+    rebound_command = control.command
+    if rebound_command is not None:
+        source = dict(rebound_command.source)
+        source["provider"] = "chatgpt"
+        source["message_id"] = _chatgpt_message_identity(
+            snapshot.provider_message_id, logical_conversation_id, text
+        )
+        rebound_command = dataclasses.replace(rebound_command, source=source)
+    return [TransportControl(
+        conversation_id=control.conversation_id,
+        ack_token=control.ack_token,
+        command_text=rebound_command.framed() if rebound_command is not None else None,
+        provider_message_id=snapshot.provider_message_id,
+        author_role=snapshot.author_role,
+    )]
 
 
 class PlaywrightChatGPTTransport:
@@ -411,6 +470,28 @@ class Coordinator:
             raise StateError(f"branch precondition failed: expected={pre['expected_branch']} actual={status['branch']}")
         if pre.get("require_clean") and not status["clean"]:
             raise StateError("clean worktree precondition failed")
+
+    def process_control(self, control: TransportControl) -> dict[str, Any]:
+        """Apply one observed control causally: exact scoped ACK, then command."""
+
+        if control.author_role == "user":
+            raise SecurityError("user-authored content is not supervisor authority")
+        acknowledged: bool | None = None
+        if control.ack_token is not None:
+            acknowledged = self.store.acknowledge(control.ack_token, control.conversation_id)
+            if not acknowledged:
+                raise ContractError("invalid or cross-conversation acknowledgement token")
+
+        command_result: dict[str, Any] | None = None
+        if control.command_text is not None:
+            parsed = CommandEnvelope.parse_frame(control.command_text)
+            if control.conversation_id is not None and parsed.conversation_id != control.conversation_id:
+                raise ContractError("transport control and command conversation_id differ")
+            duplicate = self.store.find_duplicate(parsed)
+            if duplicate is None and self.store.has_unacknowledged_result(parsed.conversation_id):
+                raise StateError("conversation has an older unacknowledged result")
+            command_result = self.dispatch_text(control.command_text)
+        return {"acknowledged": acknowledged, "command": command_result}
 
     def dispatch_text(self, text: str) -> dict[str, Any]:
         command = CommandEnvelope.parse_frame(text)

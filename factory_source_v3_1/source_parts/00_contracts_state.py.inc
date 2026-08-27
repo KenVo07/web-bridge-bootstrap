@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Web Bridge Bootstrap V3.1.1.
+"""Web Bridge Bootstrap V3.1.2.
 
 A dependency-free local bridge core built around strict framed commands, SQLite
 WAL durability, exact-once effect authorization, detached workers, immutable
@@ -33,10 +33,12 @@ import zipfile
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Protocol, Sequence
 
-VERSION = "3.1.1"
+VERSION = "3.1.2"
 PROTOCOL_VERSION = 1
 COMMAND_BEGIN = "<<<WEB_BRIDGE_COMMAND_V1>>>"
 COMMAND_END = "<<<END_WEB_BRIDGE_COMMAND_V1>>>"
+CONTROL_BEGIN = "<<<WEB_BRIDGE_CONTROL_V1>>>"
+CONTROL_END = "<<<END_WEB_BRIDGE_CONTROL_V1>>>"
 RESULT_BEGIN = "<<<WEB_BRIDGE_RESULT_V1>>>"
 RESULT_END = "<<<END_WEB_BRIDGE_RESULT_V1>>>"
 UTC = dt.timezone.utc
@@ -312,6 +314,57 @@ class CommandEnvelope:
 
     def framed(self) -> str:
         return f"{COMMAND_BEGIN}\n{canonical_json(self.as_dict())}\n{COMMAND_END}"
+
+
+@dataclasses.dataclass(frozen=True)
+class SupervisorControl:
+    protocol_version: int
+    conversation_id: str
+    ack_token: str | None
+    command: CommandEnvelope | None
+
+    @classmethod
+    def parse_frame(cls, text: str) -> "SupervisorControl":
+        body = extract_single_frame(text, CONTROL_BEGIN, CONTROL_END)
+        obj = strict_json_loads(body)
+        if not isinstance(obj, dict):
+            raise ContractError("supervisor control must be an object")
+        return cls.from_object(obj)
+
+    @classmethod
+    def from_object(cls, obj: Mapping[str, Any]) -> "SupervisorControl":
+        allowed = {"protocol_version", "conversation_id", "ack_token", "command"}
+        reject_unknown(obj, allowed, "supervisor control")
+        missing = allowed - set(obj)
+        if missing:
+            raise ContractError(f"missing supervisor control fields: {sorted(missing)}")
+        if obj["protocol_version"] != PROTOCOL_VERSION:
+            raise ContractError("unsupported supervisor control protocol_version")
+        conversation_id = require_id(obj["conversation_id"], "conversation_id")
+        raw_ack = obj["ack_token"]
+        ack_token = None if raw_ack is None else require_id(raw_ack, "ack_token")
+        raw_command = obj["command"]
+        command = None
+        if raw_command is not None:
+            command = CommandEnvelope.from_object(require_object(raw_command, "command"))
+            if command.conversation_id != conversation_id:
+                raise ContractError("embedded command conversation_id does not match control conversation_id")
+            if command.source.get("provider") != "chatgpt":
+                raise ContractError("embedded command source.provider must be chatgpt")
+        if ack_token is None and command is None:
+            raise ContractError("supervisor control requires ack_token or command")
+        return cls(PROTOCOL_VERSION, conversation_id, ack_token, command)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "protocol_version": self.protocol_version,
+            "conversation_id": self.conversation_id,
+            "ack_token": self.ack_token,
+            "command": self.command.as_dict() if self.command is not None else None,
+        }
+
+    def framed(self) -> str:
+        return f"{CONTROL_BEGIN}\n{canonical_json(self.as_dict())}\n{CONTROL_END}"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -900,6 +953,19 @@ class Store:
             "SELECT * FROM outbox WHERE state IN ('PENDING','SENT') ORDER BY created_at LIMIT ?", (limit,)
         ))
 
+    def find_duplicate(self, command: CommandEnvelope) -> sqlite3.Row | None:
+        return self.connection.execute(
+            "SELECT * FROM tasks WHERE project_id=? AND (idempotency_key=? OR semantic_digest=?)",
+            (command.project_id, command.idempotency_key, command.semantic_digest),
+        ).fetchone()
+
+    def has_unacknowledged_result(self, conversation_id: str) -> bool:
+        require_id(conversation_id, "conversation_id")
+        return self.connection.execute(
+            "SELECT 1 FROM outbox WHERE conversation_id=? AND state IN ('PENDING','SENT') LIMIT 1",
+            (conversation_id,),
+        ).fetchone() is not None
+
     def mark_sent(self, message_id: str) -> None:
         with self.transaction() as tx:
             tx.execute(
@@ -908,10 +974,23 @@ class Store:
                 (utcnow(), message_id),
             )
 
-    def acknowledge(self, ack_token: str) -> bool:
+    def acknowledge(self, ack_token: str, conversation_id: str | None = None) -> bool:
+        require_id(ack_token, "ack_token")
+        if conversation_id is not None:
+            require_id(conversation_id, "conversation_id")
         with self.transaction() as tx:
-            row = tx.execute("SELECT message_id,state FROM outbox WHERE ack_token=?", (ack_token,)).fetchone()
+            if conversation_id is None:
+                row = tx.execute(
+                    "SELECT message_id,state FROM outbox WHERE ack_token=?", (ack_token,)
+                ).fetchone()
+            else:
+                row = tx.execute(
+                    "SELECT message_id,state FROM outbox WHERE ack_token=? AND conversation_id=?",
+                    (ack_token, conversation_id),
+                ).fetchone()
             if row is None:
+                return False
+            if row["state"] not in {"SENT", "ACKED"}:
                 return False
             if row["state"] != "ACKED":
                 tx.execute("UPDATE outbox SET state='ACKED',acked_at=? WHERE ack_token=?", (utcnow(), ack_token))

@@ -66,11 +66,90 @@ class SpoolTransport:
         return tokens
 
 
+@dataclasses.dataclass(frozen=True)
+class InboundBrowserSnapshot:
+    """One explicitly selected browser observation supplied to the pure inbound seam."""
+
+    page_match_count: int
+    conversation_match_count: int
+    message_match_count: int
+    content_match_count: int
+    text: str
+    provider_message_id: str | None
+
+
+def _normalized_browser_text(text: str) -> str:
+    if not isinstance(text, str):
+        raise ContractError("browser message content must be text")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _chatgpt_message_identity(
+    provider_message_id: str | None, logical_conversation_id: str, normalized_text: str
+) -> str:
+    if provider_message_id:
+        direct = f"chatgpt:{provider_message_id}"
+        if ID_RE.fullmatch(direct):
+            return direct
+        digest = sha256_bytes(provider_message_id.encode("utf-8"))
+        return f"chatgpt-id:{digest}"
+    digest = sha256_bytes(
+        logical_conversation_id.encode("utf-8") + b"\0" + normalized_text.encode("utf-8")
+    )
+    return f"chatgpt-content:{digest}"
+
+
+def bounded_inbound_commands(
+    snapshot: InboundBrowserSnapshot, logical_conversation_id: str
+) -> list[str]:
+    """Convert one tightly scoped ChatGPT message observation into at most one frame.
+
+    Invalid command-looking text is returned unchanged so the normal strict bridge
+    parser records its rejection. Prose with no command marker is inert. Browser
+    selector ambiguity is fatal before any text can enter the durable state machine.
+    """
+
+    require_id(logical_conversation_id, "logical_conversation_id")
+    if snapshot.page_match_count != 1:
+        raise StateError(f"expected exactly one configured browser page; got {snapshot.page_match_count}")
+    if snapshot.conversation_match_count != 1:
+        raise StateError(
+            f"expected exactly one configured conversation container; got {snapshot.conversation_match_count}"
+        )
+    if snapshot.message_match_count == 0:
+        return []
+    if snapshot.message_match_count != 1:
+        raise StateError(f"expected at most one inbound message match; got {snapshot.message_match_count}")
+    if snapshot.content_match_count != 1:
+        raise StateError(f"expected exactly one inbound content match; got {snapshot.content_match_count}")
+
+    text = _normalized_browser_text(snapshot.text)
+    if COMMAND_BEGIN not in text and COMMAND_END not in text:
+        return []
+    try:
+        command = CommandEnvelope.parse_frame(text)
+    except ContractError:
+        return [text]
+    if command.conversation_id != logical_conversation_id:
+        raise ContractError("browser command conversation_id does not match configured logical conversation")
+    if command.source.get("provider") != "chatgpt":
+        raise ContractError("browser command source.provider must be chatgpt")
+
+    source = dict(command.source)
+    source["provider"] = "chatgpt"
+    source["message_id"] = _chatgpt_message_identity(
+        snapshot.provider_message_id, logical_conversation_id, text
+    )
+    rebound = dataclasses.replace(command, source=source)
+    return [rebound.framed()]
+
+
 class PlaywrightChatGPTTransport:
     """Optional live transport with explicit, machine-local selector authority.
 
     Core correctness never depends on this class. It can probe and deliver on a
-    target machine with a logged-in persistent browser profile. Provider receipt
+    target machine through either an explicit persistent profile or CDP attachment.
+    Provider receipt
     is recorded as an observation only; it does not become ACKED until the exact
     bridge ack token is observed through an independently configured ack probe.
     """
@@ -78,10 +157,17 @@ class PlaywrightChatGPTTransport:
     def __init__(self, profile: Mapping[str, Any], *, dry_run: bool = True):
         self.profile = dict(profile)
         self.dry_run = dry_run
-        required = {"user_data_dir", "conversation_url", "composer_selector", "send_selector"}
+        required = {"conversation_url", "composer_selector", "send_selector"}
+        if "cdp_endpoint" not in self.profile:
+            required.add("user_data_dir")
         missing = required - set(self.profile)
         if missing:
             raise ContractError(f"selector profile missing: {sorted(missing)}")
+
+    def _cdp_page(self, browser: Any) -> tuple[Any | None, int]:
+        target = str(self.profile["conversation_url"])
+        pages = [page for context in browser.contexts for page in context.pages if page.url == target]
+        return (pages[0] if len(pages) == 1 else None, len(pages))
 
     def probe(self) -> dict[str, Any]:
         try:
@@ -102,6 +188,24 @@ class PlaywrightChatGPTTransport:
         if self.dry_run:
             raise StateError("Playwright transport is dry-run; no message sent")
         from playwright.sync_api import sync_playwright  # type: ignore
+        if "cdp_endpoint" in self.profile:
+            with sync_playwright() as p:
+                browser = p.chromium.connect_over_cdp(str(self.profile["cdp_endpoint"]))
+                page, page_count = self._cdp_page(browser)
+                if page_count != 1 or page is None:
+                    raise StateError(f"expected exactly one configured browser page; got {page_count}")
+                composer = page.locator(str(self.profile["composer_selector"]))
+                if composer.count() != 1:
+                    raise StateError(f"expected exactly one composer; got {composer.count()}")
+                composer.wait_for(state="visible", timeout=int(self.profile.get("selector_timeout_ms", 30000)))
+                composer.fill(framed_result)
+                sender = page.locator(str(self.profile["send_selector"]))
+                if sender.count() != 1:
+                    raise StateError(f"expected exactly one send control; got {sender.count()}")
+                sender.wait_for(state="visible", timeout=int(self.profile.get("selector_timeout_ms", 30000)))
+                sender.click()
+                page.wait_for_timeout(int(self.profile.get("post_send_wait_ms", 1500)))
+            return
         user_data = Path(os.path.expanduser(str(self.profile["user_data_dir"]))).resolve()
         user_data.mkdir(parents=True, exist_ok=True)
         with sync_playwright() as p:
@@ -118,7 +222,46 @@ class PlaywrightChatGPTTransport:
                 context.close()
 
     def poll_commands(self, limit: int = 100) -> list[str]:
-        raise StateError("live inbound browser polling is an empirical seam; use the bounded canary adapter")
+        required = {
+            "cdp_endpoint", "conversation_selector", "inbound_message_selector",
+            "inbound_content_selector", "logical_conversation_id",
+        }
+        missing = required - set(self.profile)
+        if missing:
+            raise ContractError(f"inbound selector profile missing: {sorted(missing)}")
+        from playwright.sync_api import sync_playwright  # type: ignore
+        with sync_playwright() as p:
+            browser = p.chromium.connect_over_cdp(str(self.profile["cdp_endpoint"]))
+            page, page_count = self._cdp_page(browser)
+            if page is None:
+                snapshot = InboundBrowserSnapshot(page_count, 0, 0, 0, "", None)
+            else:
+                conversation = page.locator(str(self.profile["conversation_selector"]))
+                conversation_count = conversation.count()
+                if conversation_count != 1:
+                    snapshot = InboundBrowserSnapshot(page_count, conversation_count, 0, 0, "", None)
+                else:
+                    message = conversation.locator(str(self.profile["inbound_message_selector"]))
+                    message_count = message.count()
+                    if message_count != 1:
+                        snapshot = InboundBrowserSnapshot(
+                            page_count, conversation_count, message_count, 0, "", None
+                        )
+                    else:
+                        content = message.locator(str(self.profile["inbound_content_selector"]))
+                        content_count = content.count()
+                        if content_count != 1:
+                            snapshot = InboundBrowserSnapshot(
+                                page_count, conversation_count, message_count, content_count, "", None
+                            )
+                        else:
+                            snapshot = InboundBrowserSnapshot(
+                                page_count, conversation_count, message_count, content_count,
+                                content.inner_text(), content.get_attribute("data-message-id"),
+                            )
+        return bounded_inbound_commands(
+            snapshot, str(self.profile["logical_conversation_id"])
+        )[:limit]
 
     def poll_ack_tokens(self) -> list[str]:
         return []

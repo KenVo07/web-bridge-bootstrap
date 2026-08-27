@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 import zipfile
 from pathlib import Path
@@ -629,6 +630,275 @@ class ArtifactPackageTransportTests(unittest.TestCase):
             transport.deliver("msg-1", "result")
         self.assertEqual(transport.poll_ack_tokens(), [])
         self.assertIn(transport.probe()["status"], {"YELLOW", "GREEN"})
+
+
+class PlaywrightInboundTests(unittest.TestCase):
+    """The browser seam is a bounded single-message observation, never a scraper."""
+
+    def snapshot(
+        self,
+        text: str,
+        *,
+        provider_message_id: str | None = "provider-message-1",
+        page_matches: int = 1,
+        conversation_matches: int = 1,
+        message_matches: int = 1,
+        content_matches: int = 1,
+    ) -> wb.InboundBrowserSnapshot:
+        return wb.InboundBrowserSnapshot(
+            page_match_count=page_matches,
+            conversation_match_count=conversation_matches,
+            message_match_count=message_matches,
+            content_match_count=content_matches,
+            text=text,
+            provider_message_id=provider_message_id,
+        )
+
+    def bounded(self, text: str, **kwargs: object) -> list[str]:
+        return wb.bounded_inbound_commands(
+            self.snapshot(text, **kwargs), logical_conversation_id="conversation-1"
+        )
+
+    def assert_contract_rejected(self, text: str) -> None:
+        observed = self.bounded(text)
+        self.assertEqual(len(observed), 1)
+        with self.assertRaises(wb.ContractError):
+            wb.CommandEnvelope.parse_frame(observed[0])
+
+    def test_prose_without_frame_is_inert(self) -> None:
+        self.assertEqual(self.bounded("ordinary ChatGPT prose"), [])
+
+    def test_prose_surrounding_frame_is_rejected(self) -> None:
+        self.assert_contract_rejected("please do this\n" + command().framed())
+
+    def test_exactly_one_valid_frame_is_accepted_and_identity_is_bound(self) -> None:
+        frame = command(source={"provider": "chatgpt", "message_id": "untrusted-placeholder"}).framed()
+        observed = self.bounded(frame.replace("\n", "\r\n"))
+        self.assertEqual(len(observed), 1)
+        parsed = wb.CommandEnvelope.parse_frame(observed[0])
+        self.assertEqual(parsed.source["provider"], "chatgpt")
+        self.assertEqual(parsed.source["message_id"], "chatgpt:provider-message-1")
+        self.assertNotIn("\r", observed[0])
+
+    def test_two_frames_are_rejected(self) -> None:
+        frame = command().framed()
+        self.assert_contract_rejected(frame + "\n" + frame)
+
+    def test_nested_frame_is_rejected(self) -> None:
+        nested = wb.COMMAND_BEGIN + "\n" + wb.COMMAND_BEGIN + "{}" + wb.COMMAND_END
+        self.assert_contract_rejected(nested)
+
+    def test_duplicate_json_key_is_rejected(self) -> None:
+        frame = wb.COMMAND_BEGIN + '\n{"protocol_version":1,"protocol_version":1}\n' + wb.COMMAND_END
+        self.assert_contract_rejected(frame)
+
+    def test_unknown_command_field_is_rejected(self) -> None:
+        body = command().as_dict()
+        body["unexpected"] = True
+        frame = wb.COMMAND_BEGIN + "\n" + wb.canonical_json(body) + "\n" + wb.COMMAND_END
+        self.assert_contract_rejected(frame)
+
+    def test_expired_command_creates_no_task_or_effect(self) -> None:
+        now = dt.datetime.now(UTC)
+        frame = command(
+            issued=now - dt.timedelta(hours=2), deadline=now - dt.timedelta(hours=1),
+            source={"provider": "chatgpt", "message_id": "placeholder"},
+        ).framed()
+        parsed = wb.CommandEnvelope.parse_frame(self.bounded(frame)[0])
+        with tempfile.TemporaryDirectory() as td:
+            store = wb.Store(Path(td) / "bridge.sqlite3")
+            try:
+                store.register_project("project-1", Path(td), "factory/test", ("main",))
+                with self.assertRaises(wb.ContractError):
+                    store.accept(parsed, Path(td) / "effects")
+                self.assertEqual(store.connection.execute("SELECT count(*) FROM tasks").fetchone()[0], 0)
+                self.assertEqual(store.connection.execute("SELECT count(*) FROM effects").fetchone()[0], 0)
+            finally:
+                store.close()
+
+    def test_reloaded_same_provider_message_has_no_second_effect(self) -> None:
+        frame = command(source={"provider": "chatgpt", "message_id": "placeholder"}).framed()
+        first = wb.CommandEnvelope.parse_frame(self.bounded(frame)[0])
+        reloaded = wb.CommandEnvelope.parse_frame(self.bounded(frame)[0])
+        self.assertEqual(first.as_dict(), reloaded.as_dict())
+        with tempfile.TemporaryDirectory() as td:
+            store = wb.Store(Path(td) / "bridge.sqlite3")
+            try:
+                store.register_project("project-1", Path(td), "factory/test", ("main",))
+                self.assertTrue(store.accept(first, Path(td) / "effects")["accepted"])
+                self.assertTrue(store.accept(reloaded, Path(td) / "effects")["duplicate"])
+                self.assertEqual(store.connection.execute("SELECT count(*) FROM tasks").fetchone()[0], 1)
+                self.assertEqual(store.connection.execute("SELECT count(*) FROM effects").fetchone()[0], 1)
+            finally:
+                store.close()
+
+    def test_same_semantic_intent_with_new_message_identity_is_duplicate(self) -> None:
+        issued = dt.datetime.now(UTC)
+        a = command(
+            command_id="cmd-retry-a", idempotency_key="intent-1", issued=issued,
+            source={"provider": "chatgpt", "message_id": "placeholder"},
+        ).framed()
+        b = command(
+            command_id="cmd-retry-b", idempotency_key="intent-1", issued=issued + dt.timedelta(seconds=1),
+            source={"provider": "chatgpt", "message_id": "placeholder"},
+        ).framed()
+        first = wb.CommandEnvelope.parse_frame(self.bounded(a, provider_message_id="provider-a")[0])
+        retry = wb.CommandEnvelope.parse_frame(self.bounded(b, provider_message_id="provider-b")[0])
+        self.assertNotEqual(first.source["message_id"], retry.source["message_id"])
+        self.assertEqual(first.semantic_digest, retry.semantic_digest)
+        with tempfile.TemporaryDirectory() as td:
+            store = wb.Store(Path(td) / "bridge.sqlite3")
+            try:
+                store.register_project("project-1", Path(td), "factory/test", ("main",))
+                self.assertTrue(store.accept(first, Path(td) / "effects")["accepted"])
+                self.assertTrue(store.accept(retry, Path(td) / "effects")["duplicate"])
+                self.assertEqual(store.connection.execute("SELECT count(*) FROM effects").fetchone()[0], 1)
+            finally:
+                store.close()
+
+    def test_wrong_page_conversation_or_message_selector_cannot_execute(self) -> None:
+        frame = command().framed()
+        with self.assertRaises(wb.StateError):
+            self.bounded(frame, page_matches=0)
+        with self.assertRaises(wb.StateError):
+            self.bounded(frame, conversation_matches=0)
+        self.assertEqual(self.bounded(frame, message_matches=0), [])
+        wrong_conversation = command(conversation_id="other-conversation").framed()
+        with self.assertRaises(wb.ContractError):
+            self.bounded(wrong_conversation)
+
+    def test_multiple_selector_matches_are_red_and_create_no_execution(self) -> None:
+        frame = command().framed()
+        for field in ("page_matches", "conversation_matches", "message_matches", "content_matches"):
+            with self.subTest(field=field), self.assertRaises(wb.StateError):
+                self.bounded(frame, **{field: 2})
+
+    def test_page_replacement_retains_logical_fallback_identity(self) -> None:
+        frame = command(source={"provider": "chatgpt", "message_id": "placeholder"}).framed()
+        before = wb.CommandEnvelope.parse_frame(self.bounded(frame, provider_message_id=None)[0])
+        after = wb.CommandEnvelope.parse_frame(self.bounded(frame, provider_message_id=None)[0])
+        self.assertEqual(before.source["message_id"], after.source["message_id"])
+        self.assertTrue(before.source["message_id"].startswith("chatgpt-content:"))
+
+    def test_missing_provider_identity_uses_deterministic_bounded_fallback(self) -> None:
+        frame = command(source={"provider": "chatgpt", "message_id": "placeholder"}).framed()
+        first = wb.CommandEnvelope.parse_frame(self.bounded(frame, provider_message_id=None)[0])
+        second = wb.CommandEnvelope.parse_frame(self.bounded(frame, provider_message_id=None)[0])
+        self.assertEqual(first.source["message_id"], second.source["message_id"])
+        other = command(command_id="cmd-other", source={"provider": "chatgpt", "message_id": "placeholder"}).framed()
+        third = wb.CommandEnvelope.parse_frame(self.bounded(other, provider_message_id=None)[0])
+        self.assertNotEqual(first.source["message_id"], third.source["message_id"])
+
+    def test_cdp_transport_uses_exact_configured_selectors_without_browser_launch(self) -> None:
+        frame = command(source={"provider": "chatgpt", "message_id": "placeholder"}).framed()
+        selectors = {
+            "conversation": "main#main:visible",
+            "message": "section[data-testid='conversation-turn-canary']",
+            "content": "[data-message-author-role='user']",
+            "composer": "#prompt-textarea[contenteditable='true']",
+            "send": "button[data-testid='send-button']",
+        }
+        calls: list[tuple[str, object]] = []
+
+        class FakeLocator:
+            def __init__(self, name: str, count: int = 1):
+                self.name = name
+                self._count = count
+
+            def count(self) -> int:
+                return self._count
+
+            def locator(self, selector: str) -> "FakeLocator":
+                calls.append((f"{self.name}.locator", selector))
+                if self.name == "conversation" and selector == selectors["message"]:
+                    return message
+                if self.name == "message" and selector == selectors["content"]:
+                    return content
+                raise AssertionError(f"unexpected nested selector: {self.name} {selector}")
+
+            def inner_text(self) -> str:
+                calls.append((f"{self.name}.inner_text", True))
+                return frame
+
+            def get_attribute(self, name: str) -> str | None:
+                calls.append((f"{self.name}.get_attribute", name))
+                return "provider-fake" if name == "data-message-id" else None
+
+            def wait_for(self, **kwargs: object) -> None:
+                calls.append((f"{self.name}.wait_for", kwargs))
+
+            def fill(self, value: str) -> None:
+                calls.append((f"{self.name}.fill", value))
+
+            def click(self) -> None:
+                calls.append((f"{self.name}.click", True))
+
+        conversation = FakeLocator("conversation")
+        message = FakeLocator("message")
+        content = FakeLocator("content")
+        composer = FakeLocator("composer")
+        sender = FakeLocator("send")
+
+        class FakePage:
+            url = "https://chatgpt.com/c/canary"
+
+            def locator(self, selector: str) -> FakeLocator:
+                calls.append(("page.locator", selector))
+                mapping = {
+                    selectors["conversation"]: conversation,
+                    selectors["composer"]: composer,
+                    selectors["send"]: sender,
+                }
+                return mapping[selector]
+
+            def wait_for_timeout(self, value: int) -> None:
+                calls.append(("page.wait_for_timeout", value))
+
+        page = FakePage()
+        browser = types.SimpleNamespace(contexts=[types.SimpleNamespace(pages=[page])])
+
+        class FakeChromium:
+            def connect_over_cdp(self, endpoint: str) -> object:
+                calls.append(("connect_over_cdp", endpoint))
+                return browser
+
+            def launch_persistent_context(self, *args: object, **kwargs: object) -> object:
+                raise AssertionError("CDP mode must not launch a browser")
+
+        class FakePlaywrightContext:
+            def __enter__(self) -> object:
+                return types.SimpleNamespace(chromium=FakeChromium())
+
+            def __exit__(self, *args: object) -> None:
+                calls.append(("playwright_disconnect", True))
+
+        package = types.ModuleType("playwright")
+        package.__path__ = []  # type: ignore[attr-defined]
+        api = types.ModuleType("playwright.sync_api")
+        api.sync_playwright = lambda: FakePlaywrightContext()  # type: ignore[attr-defined]
+        profile = {
+            "cdp_endpoint": "http://127.0.0.1:9222",
+            "conversation_url": page.url,
+            "conversation_selector": selectors["conversation"],
+            "inbound_message_selector": selectors["message"],
+            "inbound_content_selector": selectors["content"],
+            "logical_conversation_id": "conversation-1",
+            "composer_selector": selectors["composer"],
+            "send_selector": selectors["send"],
+        }
+        with mock.patch.dict(sys.modules, {"playwright": package, "playwright.sync_api": api}):
+            transport = wb.PlaywrightChatGPTTransport(profile, dry_run=False)
+            observed = transport.poll_commands()
+            transport.deliver("msg-fake", "result-frame")
+
+        self.assertEqual(wb.CommandEnvelope.parse_frame(observed[0]).source["message_id"], "chatgpt:provider-fake")
+        self.assertEqual(calls.count(("connect_over_cdp", "http://127.0.0.1:9222")), 2)
+        self.assertIn(("page.locator", selectors["conversation"]), calls)
+        self.assertIn(("conversation.locator", selectors["message"]), calls)
+        self.assertIn(("message.locator", selectors["content"]), calls)
+        self.assertIn(("page.locator", selectors["composer"]), calls)
+        self.assertIn(("page.locator", selectors["send"]), calls)
+        self.assertNotIn(("browser.close", True), calls)
 
 
 class EffectAdapterDoctorTests(unittest.TestCase):

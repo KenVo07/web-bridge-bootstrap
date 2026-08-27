@@ -183,9 +183,15 @@ Pass criteria for Stage F: every expected state/decision appears exactly, no dup
 
 Pass criteria: unique message visibly delivered, page rotation safe, exact ack semantics preserved. A send timeout or ambiguous UI result remains YELLOW/RED; do not infer success.
 
-## 10. Stage H — Optional inbound browser canary
+## 10. Stage H — Bounded pull-based inbound browser canary
 
-The factory core intentionally does not claim live inbound polling as GREEN. Enable a bounded inbound adapter only after the compatibility authority permits it.
+The browser transport may perform one explicit poll against one exact existing
+conversation page. It must resolve exactly one conversation container, at most
+one newest user-authored message container, and exactly one content node. It
+must not install a MutationObserver, scan arbitrary page content, navigate the
+browser, or treat the browser as durable truth. The observed provider message
+identity is rebound into the command source; when it is unavailable, use a
+deterministic digest of the logical conversation ID and normalized frame text.
 
 Required adversarial inputs:
 
@@ -199,6 +205,8 @@ Required adversarial inputs:
 - same semantic intent under a new Web message ID;
 - selector returning content from the wrong conversation;
 - page replacement during extraction.
+- missing provider message identity;
+- zero or multiple page/container/message/content selector matches.
 
 Expected: only one exact valid frame is accepted; every other case is inert or rejected; repeated observations create no second effect.
 

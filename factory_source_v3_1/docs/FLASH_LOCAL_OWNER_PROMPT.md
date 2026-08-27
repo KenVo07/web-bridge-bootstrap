@@ -159,7 +159,7 @@ Use a dedicated persistent browser profile that the operator logs into manually.
 7. Record page URL before/after, selector match counts, send click outcome, visible unique marker, provider timestamp, and screenshot hash. Do not record cookies or unrelated conversation content.
 8. Do not mark the durable outbox row ACKED merely because the message appears in the UI. Exercise the exact bridge ack token through the configured acknowledgement path.
 
-Inbound browser polling is not GREEN in the factory core. Do not implement broad DOM scraping or prompt interpretation. A live inbound adapter may be enabled only after all of the following are observed and documented:
+Inbound browser polling is a bounded pull seam, not broad DOM scraping or prompt interpretation. Enable it only for an explicit poll against an exact existing conversation page and only after all of the following are observed and documented:
 
 - a uniquely scoped container for the target conversation;
 - exact extraction of one complete command frame;
@@ -167,6 +167,13 @@ Inbound browser polling is not GREEN in the factory core. Do not implement broad
 - deterministic behavior across reload and page replacement;
 - proof that text outside the frame is ignored;
 - a fake-backed regression test for every observed selector/normalization rule.
+
+The poll must reject zero or multiple page/container matches and multiple
+message/content matches. A zero-match newest-message selector is inert. It may
+read only that one user-authored content node, must never install a permanent
+observer, and must bind the stable provider message ID when present. If that ID
+is absent, derive a deterministic identity from the logical conversation and
+normalized frame content; never invent a random identity.
 
 Selector drift, login challenge, rate limit, CAPTCHA, provider experiment, or ambiguous send result keeps the seam YELLOW or RED. Rotate/reopen the page and preserve the logical conversation ID; do not create a second local effect.
 

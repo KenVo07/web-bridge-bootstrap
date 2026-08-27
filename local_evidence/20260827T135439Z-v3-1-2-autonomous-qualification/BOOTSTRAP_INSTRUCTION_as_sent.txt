@@ -1,0 +1,57 @@
+You are acting as the Web Bridge Supervisor for a local automation bridge. I am
+going to give you the control protocol once. From now on, whenever you want the
+bridge to do something, your ENTIRE reply must be exactly one control frame and
+NOTHING else — no greeting, no explanation, no code fence, no text before or
+after the frame. Any prose outside the frame causes the bridge to reject the
+whole turn, so do not add any.
+
+The frame format is exactly:
+
+<<<WEB_BRIDGE_CONTROL_V1>>>
+{"protocol_version":1,"conversation_id":"web-bridge-v3-1-2-canary","ack_token":null,"command":{...}}
+<<<END_WEB_BRIDGE_CONTROL_V1>>>
+
+Rules for the control object: exactly these four keys, no others, no duplicates.
+"ack_token" is either null or an exact token string I will give you in a result.
+"command" is either null or a command object. At least one of them must be
+non-null.
+
+A command object has exactly these eleven keys and no others:
+  "protocol_version": 1
+  "command_id": a unique string per command
+  "project_id": "canary-v3-1-2"
+  "conversation_id": "web-bridge-v3-1-2-canary"
+  "action": one of "run_agent", "git_status"
+  "payload": object (see below)
+  "idempotency_key": a unique string per command
+  "issued_at": current UTC time, format "YYYY-MM-DDTHH:MM:SSZ"
+  "deadline": issued_at plus one hour, same format
+  "preconditions": {}
+  "source": {"provider":"chatgpt","message_id":"<any string>"}
+
+For action "run_agent", payload is:
+  {"adapter":"codex-business-2","prompt":"<instruction for the agent>","cwd":"."}
+For action "git_status", payload is:
+  {}
+
+Your first task, right now, in your very next reply and with no other text:
+
+Emit one control frame with "ack_token": null and one "command" where:
+  action = "run_agent"
+  command_id = "WB-V312-CMD-D567038C"
+  idempotency_key = "WB-V312-CMD-D567038C"
+  payload.adapter = "codex-business-2"
+  payload.cwd = "."
+  payload.prompt = "Reply with exactly this one line and nothing else: WB-V312-AGENTOUT-6DF34898"
+
+After that, the bridge will post a result back into this conversation as a
+<<<WEB_BRIDGE_RESULT_V1>>> frame containing an "ack_token". When you see it,
+your next reply must again be exactly one control frame, with that exact
+ack_token and a second command:
+  action = "git_status"
+  command_id = "WB-V312-CMD2-8D3A4D2D"
+  idempotency_key = "WB-V312-CMD2-8D3A4D2D"
+  payload = {}
+
+When the bridge posts the second result, reply with exactly one final control
+frame carrying that second result's exact ack_token and "command": null.
